@@ -227,10 +227,26 @@ function crearHojaDeActividad(datos) {
 function insertarHojaDeActividad(ss, tipo, nombre, titulo, ing, gas, subpartidas, detalle) {
   const T = ACT.TIPOS[tipo];
   const ajustes = ss.getSheetByName(HOJAS.AJUSTES);
-  const h = ss.insertSheet(nombre, ajustes ? ajustes.getIndex() - 1 : ss.getSheets().length);
-  asegurarTamaño(h, 300, ACT.COLUMNAS);
+  const posicion = ajustes ? ajustes.getIndex() - 1 : ss.getSheets().length;
+  const plantilla = ss.getSheetByName(HOJAS.PLANTILLA_ACTIVIDAD);
+  let h;
+  if (plantilla) {
+    // Lo normal: copiar la plantilla y escribir solo valores. Sin
+    // conFormulasEnIngles(), que recarga la página y deja la ventana desde
+    // la que se crea con «NetworkError» (CLAUDE.md §5).
+    h = plantilla.copyTo(ss).setName(nombre);
+    if (h.isSheetHidden()) h.showSheet();
+    ss.setActiveSheet(h);
+    ss.moveActiveSheet(posicion + 1);
+    escribirValoresDeActividad(h, titulo, ing, gas, subpartidas, T.etiqueta);
+  } else {
+    // Libro sin reparar desde la versión 5: se monta aquí, con el cambio
+    // de idioma (la ventana puede perder la conexión, pero la hoja se crea).
+    h = ss.insertSheet(nombre, posicion);
+    asegurarTamaño(h, 300, ACT.COLUMNAS);
+    conFormulasEnIngles(ss, () => montarHojaDeActividad(h, titulo, ing, gas, subpartidas, T.etiqueta));
+  }
   h.addDeveloperMetadata(ACT.META, T.meta);
-  conFormulasEnIngles(ss, () => montarHojaDeActividad(h, titulo, ing, gas, subpartidas, T.etiqueta));
   protegerHojaDeActividad(h);
   actualizarListaSubpartidas(ss);
   ss.setActiveSheet(h);
@@ -404,6 +420,31 @@ function crearSubpartida(datos) {
     ss.toast(mensaje, 'Subpartida nueva', 8);
     return { mensaje: mensaje };
   });
+}
+
+/**
+ * La hoja de actividad vacía (sin título, partidas ni subpartidas), oculta.
+ * La monta «Reparar», dentro de conFormulasEnIngles(); se rehace entera
+ * para que siga siempre a montarHojaDeActividad(). Sin metadatos
+ * ACT.META: no es una actividad.
+ */
+function montarPlantillaDeActividad(ss) {
+  const vieja = ss.getSheetByName(HOJAS.PLANTILLA_ACTIVIDAD);
+  if (vieja) ss.deleteSheet(vieja);
+  const h = ss.insertSheet(HOJAS.PLANTILLA_ACTIVIDAD, ss.getSheets().length);
+  asegurarTamaño(h, 300, ACT.COLUMNAS);
+  montarHojaDeActividad(h, '', '', '', [], ACT.TIPOS.actividad.etiqueta);
+  h.hideSheet();
+  return h;
+}
+
+/** Lo que cambia de una hoja de actividad a otra: solo valores (sin fórmulas). */
+function escribirValoresDeActividad(h, titulo, ing, gas, subpartidas, etiqueta) {
+  h.getRange('A1').setValue(etiqueta || 'Actividad');
+  h.getRange(ACT.CELDA_TITULO).setValue(titulo);
+  h.getRange('B2:B3').setNumberFormat('@').setValues([[ing], [gas]]);
+  if (subpartidas.length) h.getRange(ACT.PRIMERA_SUB, 1, subpartidas.length, 3)
+    .setValues(subpartidas.map(x => [x[0], x[1], x[2] === undefined ? '' : x[2]]));
 }
 
 function montarHojaDeActividad(h, titulo, ing, gas, subpartidas, etiqueta) {

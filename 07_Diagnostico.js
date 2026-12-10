@@ -468,6 +468,12 @@ function pruebasTesoreria() {
   caso('Volver al asiento: solo lo del lado del asiento', [codigoDeVuelta({ lado: 'G' }, 'G24', ''), codigoDeVuelta({ lado: 'G' }, 'G23', 'G23S'),
     codigoDeVuelta({ lado: 'I' }, 'G24', ''), codigoDeVuelta({ lado: 'I' }, '', '')],
     [{ partida: 'G24', subpartida: '' }, { partida: 'G23', subpartida: 'G23S' }, null, null]);
+  // Crear una hoja de actividad desde una ventana no puede escribir
+  // fórmulas: tendría que cambiar el idioma y Sheets recargaría la página.
+  const llamadas = [];
+  const rango = new Proxy({}, { get: (t, k) => (...args) => { llamadas.push(k); return rango; } });
+  escribirValoresDeActividad({ getRange: () => rango }, 'Pascua', 'I24', 'G24', [['G24A', 'Alojamiento', 50]], 'Actividad');
+  caso('Hoja de actividad copiada: solo valores, nunca fórmulas', llamadas.filter(k => /formula|validation/i.test(k)), []);
   caso('Subpartida: el plan dice su partida', planDeSubpartida({ partida: 'G23', sufijo: 'S', descripcion: 'Seguros' }, presu, hojasAct, []).partida, 'G23');
   caso('Tipo de hoja por su metadato', [tipoDeActividad('1'), tipoDeActividad('financiacion'), tipoDeActividad('')],
     ['actividad', 'financiacion', 'actividad']);

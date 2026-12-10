@@ -59,9 +59,9 @@ sola en los desplegables de Caja, en las ventanas y en Cuentas.
     [![Ventana de asientos recuperada, con la subpartida G23S elegida](../../assets/img/actividades/08.png)](../../assets/img/actividades/08.png)
 
     Lo único que no se guarda por el camino es el archivo de la factura, si ya
-    lo habías elegido: la ventana te avisa para que lo elijas otra vez. Si al
-    crear una hoja nueva la ventana desaparece (Sheets recarga la página), no
-    se pierde nada: abre otra vez la misma opción y lo recuperarás.
+    lo habías elegido: la ventana te avisa para que lo elijas otra vez. Y si
+    por lo que sea la ventana se cierra antes de volver, no se pierde nada:
+    abre otra vez la misma opción y lo recuperarás.
 
 !!! info "Si es de Actividades o de Financiación"
 

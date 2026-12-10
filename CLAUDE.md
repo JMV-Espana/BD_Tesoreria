@@ -63,6 +63,7 @@ los cursos). Hojas:
 | `Ajustes` | Ejercicio, fechas, curso de BD Socios, partida de cuotas por tramo, ejercicio anterior, **configuración del centro** (`CONFIG_EN_AJUSTES`) y versión de la estructura |
 | `Log` | Auditoría |
 | `_Listas` | Oculta: listas de los desplegables |
+| `_Plantilla actividad` | Oculta: hoja de actividad vacía con sus fórmulas. La rehace «Reparar»; crear una actividad la copia |
 
 Columnas de Caja, **en este orden** (`CAJA.COLUMNAS`): ID Transacción, Fecha,
 Concepto Banco, Descripción, Partida, Subpartida, ID socio, Proveedor, CIF
@@ -143,8 +144,8 @@ nueva, va al final de `CAJA.COLUMNAS` y se crea con «Reparar».
   «＋ Nueva subpartida…», que llevan a `Partidas.html` y vuelven. Solo cabe
   una ventana modal, así que lo escrito viaja como **borrador** en la caché
   del usuario (`irANuevaPartida()`, `anotarEnBorrador()`, `volverAlAsiento()`;
-  `datosDeAsientos(seccion)` lo devuelve una vez, al abrirse). Sobrevive a la
-  recarga de Sheets al crear una hoja. El archivo de la factura no viaja.
+  `datosDeAsientos(seccion)` lo devuelve una vez, al abrirse). El archivo de
+  la factura no viaja.
 - **La ventana de asientos solo escribe valores** y hace una llamada al
   abrirse (como BD Socios §3.10). Todo lo que guarda pasa por el lock del
   script (`conLockDeCaja()`) y, al cambiar un asiento existente, comprueba
@@ -315,6 +316,12 @@ En Drive: el extracto temporal convertido se borra **en definitivo**
   reparar la estructura, nunca en lo que se hace a diario desde un diálogo.
   `ordenarCaja()` ordena en memoria (`ordenDeCaja()`) y reescribe sin tocar
   la columna Saldo, en vez de `Range.sort()` + volver a poner la fórmula.
+  Y una hoja de actividad nueva **copia** `_Plantilla actividad` (`copyTo`
+  conserva las fórmulas) y escribe solo valores (`escribirValoresDeActividad()`).
+  Pasó: crear una partida con su hoja desde la ventana de asientos daba
+  «NetworkError» y nunca volvía al asiento. Si el libro no tiene plantilla
+  (sin reparar desde la versión 5), se monta como antes, con el cambio de
+  idioma.
 - **Nombres en `LET`/`LAMBDA` descriptivos**, nunca de una letra (`c`, `r`…
   pueden chocar con referencias).
 - **Todas las protecciones son de aviso** (`protegerHojas()`,

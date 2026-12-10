@@ -24,7 +24,10 @@ const HOJAS = {
   CUENTAS: 'Cuentas',
   AJUSTES: 'Ajustes',
   LOG: 'Log',
-  LISTAS: '_Listas'
+  LISTAS: '_Listas',
+  // Oculta: la hoja de actividad vacía, con sus fórmulas. Crear una hoja de
+  // actividad la copia (04_Actividades.js), sin cambiar el idioma del libro.
+  PLANTILLA_ACTIVIDAD: '_Plantilla actividad'
 };
 
 /** Las cuatro secciones del presupuesto. La X de IXY/GXY es su número. */
@@ -209,7 +212,7 @@ const CONFIG_EN_AJUSTES = {
  * al día. El código lo sube el despliegue (DESPLIEGUE.md); la estructura de cada
  * libro, no.
  */
-const VERSION_ESTRUCTURA = 4;
+const VERSION_ESTRUCTURA = 5;   // 5: hoja oculta «_Plantilla actividad»
 
 /** Prefijo de las protecciones que pone este script: así se reconocen. */
 const PROTECCION = 'Tesorería: ';
@@ -482,6 +485,7 @@ function repararLibro(ss) {
       montarCuentas(ss);
       montarAjustes(ss);
       montarLog(ss);
+      if (typeof montarPlantillaDeActividad === 'function') montarPlantillaDeActividad(ss);
     });
     if (typeof actualizarListaSubpartidas === 'function') actualizarListaSubpartidas(ss);
     ordenarHojas(ss);
@@ -527,8 +531,10 @@ function ordenarHojas(ss) {
     const h = ss.getSheetByName(nombre);
     if (h) { ss.setActiveSheet(h); ss.moveActiveSheet(ss.getSheets().length); }
   });
-  const listas = ss.getSheetByName(HOJAS.LISTAS);
-  if (listas && !listas.isSheetHidden()) listas.hideSheet();
+  [HOJAS.LISTAS, HOJAS.PLANTILLA_ACTIVIDAD].forEach(nombre => {
+    const h = ss.getSheetByName(nombre);
+    if (h && !h.isSheetHidden()) h.hideSheet();
+  });
   const caja = ss.getSheetByName(HOJAS.CAJA);
   if (caja) ss.setActiveSheet(caja);
 }
