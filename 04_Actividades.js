@@ -1,16 +1,26 @@
 /*******************************************************************
  * JMV — TESORERÍA · Hojas de actividad
  *
- * Tesorería → Actividades → Nueva hoja de actividad… crea una hoja
- * "Act · <título>" para un par de partidas (una de ingresos y otra de
- * gastos; puede faltar una de las dos). «Nueva hoja de financiación…»
- * crea la misma hoja ("Fin · <título>") para una actividad con fin
- * lucrativo, con partidas de la sección 3 (Financiación) y otras
- * subpartidas por defecto (ACT.TIPOS). Por defecto crea también sus
- * partidas en el Presupuesto: el primer número libre a la vez en I y G
- * de la sección 2 (actividad) o 3 (financiación), con el título como
- * descripción y sin importe (siguientePartidaLibre(), añadirPartida()).
- * También se puede elegir una partida que ya exista. La hoja tiene:
+ * Todo se crea desde la ventana «Nueva actividad, partida o subpartida»
+ * (Partidas.html; en el panel, grupo «Presupuesto y actividades»):
+ *
+ *   - Actividad: una hoja "Act · <título>" para un par de partidas (una
+ *     de ingresos y otra de gastos; puede faltar una de las dos).
+ *   - Financiación: la misma hoja ("Fin · <título>") para una actividad
+ *     con fin lucrativo, con partidas de la sección 3 y otras
+ *     subpartidas por defecto (ACT.TIPOS).
+ *     En las dos, por defecto crea también sus partidas en el
+ *     Presupuesto: el primer número libre a la vez en I y G de la
+ *     sección 2 o 3, con el título como descripción y sin importe
+ *     (siguientePartidaLibre(), añadirPartida()). También se puede
+ *     elegir una partida que ya exista.
+ *   - Partida: de cualquier sección, de ingresos, de gastos o la pareja,
+ *     con su importe. En las secciones 2 y 3 crea también su hoja si se
+ *     deja marcada la casilla (planDePartida()).
+ *   - Subpartida: va a la hoja de su partida; una partida sin hoja la
+ *     estrena, sea de la sección que sea (planDeSubpartida()).
+ *
+ * La hoja tiene:
  *
  *   - Resumen: presupuestado (de Presupuesto), real (de Caja) y
  *     diferencia, de ingresos, gastos y balance.
@@ -50,13 +60,13 @@ const ACT = {
   NUEVA: '+nueva',   // valor del desplegable: crear la partida
   TIPOS: {
     actividad: {
-      meta: '1', prefijo: 'Act · ', etiqueta: 'Actividad', dialogo: 'Nueva hoja de actividad',
+      meta: '1', prefijo: 'Act · ', etiqueta: 'Actividad',
       seccion: '', seccionNueva: 2, ejemplo: 'Convivencia de otoño',
       subpartidas: { ingresos: [], gastos: [['A', 'Alojamiento'], ['M', 'Manutención'], ['T', 'Transporte'], ['MT', 'Material']] },
       textoSubpartidas: 'Crear las subpartidas de gastos por defecto (Alojamiento, Manutención, Transporte y Material)'
     },
     financiacion: {
-      meta: 'financiacion', prefijo: 'Fin · ', etiqueta: 'Actividad de financiación', dialogo: 'Nueva hoja de financiación',
+      meta: 'financiacion', prefijo: 'Fin · ', etiqueta: 'Actividad de financiación',
       seccion: '3.', seccionNueva: 3, ejemplo: 'Lotería de Navidad',
       subpartidas: { ingresos: [['V', 'Ventas']], gastos: [['MT', 'Material'], ['P', 'Promoción']] },
       textoSubpartidas: 'Crear las subpartidas por defecto (Ventas en ingresos; Material y Promoción en gastos)'
@@ -101,73 +111,290 @@ function hojasDeActividad(ss) {
 // CREAR
 // ==================================================================
 
-function abrirNuevaActividad() { abrirDialogoDeActividad('actividad'); }
-function abrirNuevaFinanciacion() { abrirDialogoDeActividad('financiacion'); }
+// La ventana «Partidas.html» tiene cuatro pestañas: Actividad y
+// Financiación (hoja + sus partidas, nuevas o ya existentes), Partida
+// (de cualquier sección; en la 2 y la 3 puede crear también su hoja) y
+// Subpartida (va a la hoja de su partida; si no tiene, se crea).
 
-function abrirDialogoDeActividad(tipo) {
-  const T = ACT.TIPOS[tipo];
-  const p = leerPartidas();
-  const lista = xs => xs.filter(x => !T.seccion || x.seccion.indexOf(T.seccion) === 0)
-    .map(x => ({ codigo: x.codigo, texto: `${x.codigo} — ${x.descripcion}`, seccion: x.seccion }));
-  const num = siguientePartidaLibre(p, T.seccionNueva);
-  const t = HtmlService.createTemplateFromFile('Actividad');
-  t.partidas = JSON.stringify({ ingresos: lista(p.ingresos), gastos: lista(p.gastos), nueva: ACT.NUEVA,
-    nuevaIngresos: `I${T.seccionNueva}${num}`, nuevaGastos: `G${T.seccionNueva}${num}` });
-  t.tipo = tipo;
-  t.ejemplo = T.ejemplo;
-  t.textoSubpartidas = T.textoSubpartidas;
-  SpreadsheetApp.getUi().showModalDialog(t.evaluate().setWidth(480).setHeight(470), T.dialogo);
+const PESTAÑAS_DE_PARTIDAS = ['actividad', 'financiacion', 'partida', 'subpartida'];
+
+function abrirNuevaActividad() { abrirVentanaDePartidas('actividad'); }
+function abrirNuevaFinanciacion() { abrirVentanaDePartidas('financiacion'); }
+function abrirNuevaPartida() { abrirVentanaDePartidas('partida'); }
+function abrirNuevaSubpartida() { abrirVentanaDePartidas('subpartida'); }
+
+function abrirVentanaDePartidas(pestaña) {
+  const ss = libro();
+  const t = HtmlService.createTemplateFromFile('Partidas');
+  t.datos = JSON.stringify(datosDeVentanaDePartidas(leerPartidas(ss), hojasDeActividad(ss).map(actividadSimple), pestaña));
+  SpreadsheetApp.getUi().showModalDialog(t.evaluate().setWidth(540).setHeight(590), 'Nueva actividad, partida o subpartida');
+}
+
+/** Una hoja de actividad sin el objeto Sheet (para la ventana y las funciones puras). */
+function actividadSimple(a) {
+  return { nombre: a.nombre, tipo: a.tipo, titulo: a.titulo, ingresos: a.ingresos, gastos: a.gastos,
+    subpartidas: a.subpartidas.map(s => ({ codigo: s.codigo, descripcion: s.descripcion })) };
+}
+
+/** Lo que necesita Partidas.html. Pura. */
+function datosDeVentanaDePartidas(partidas, actividades, pestaña) {
+  const lista = xs => xs.map(x => ({ codigo: x.codigo, descripcion: x.descripcion, seccion: x.seccion }));
+  const tipos = {};
+  Object.keys(ACT.TIPOS).forEach(k => {
+    const T = ACT.TIPOS[k];
+    tipos[k] = { prefijo: T.prefijo, ejemplo: T.ejemplo, textoSubpartidas: T.textoSubpartidas,
+      seccion: T.seccion, seccionNueva: T.seccionNueva };
+  });
+  return {
+    pestaña: PESTAÑAS_DE_PARTIDAS.indexOf(pestaña) >= 0 ? pestaña : 'actividad',
+    secciones: SECCIONES,
+    partidas: { ingresos: lista(partidas.ingresos), gastos: lista(partidas.gastos) },
+    libres: [1, 2, 3, 4].map(s => siguientePartidaLibre(partidas, s)),
+    hojas: actividades.map(a => ({ nombre: a.nombre, tipo: a.tipo, ingresos: a.ingresos, gastos: a.gastos,
+      subpartidas: a.subpartidas.map(s => s.codigo) })),
+    tipos: tipos, nueva: ACT.NUEVA, maxSubpartidas: ACT.FILAS_SUB
+  };
+}
+
+/** Título válido como nombre de hoja (sin [ ] * ? / \ :). */
+function tituloDeHoja(t) {
+  return String(t || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Importe opcional de la ventana: '' si está vacío, NaN si no es un número válido. */
+function importeOpcional(v) {
+  if (v === '' || v === null || v === undefined || String(v).trim() === '') return '';
+  const n = numeroDeTexto(v);
+  return n === null || n < 0 ? NaN : redondear(n);
 }
 
 /**
- * Lo llama Actividad.html. datos: { tipo, titulo, ingresos, gastos, subpartidas };
- * ingresos o gastos = ACT.NUEVA crea la partida en el Presupuesto, con el
- * título como descripción y sin importe.
+ * Lo llama Partidas.html (pestañas Actividad y Financiación). datos:
+ * { tipo, titulo, ingresos, gastos, subpartidas }; ingresos o gastos =
+ * ACT.NUEVA crea la partida en el Presupuesto, con el título como
+ * descripción y sin importe.
  */
 function crearHojaDeActividad(datos) {
   const ss = libro();
   const tipo = ACT.TIPOS[datos.tipo] ? datos.tipo : 'actividad';
   const T = ACT.TIPOS[tipo];
-  const titulo = String(datos.titulo || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim();
+  const titulo = tituloDeHoja(datos.titulo);
   const nuevaI = datos.ingresos === ACT.NUEVA, nuevaG = datos.gastos === ACT.NUEVA;
   if (!titulo) throw new Error('Falta el título.');
   if (!datos.ingresos && !datos.gastos) throw new Error('Elige al menos una partida.');
-  const p = leerPartidas(ss);
-  // El número se calcula ahora, no al abrir el diálogo: alguien puede
-  // haber añadido partidas mientras tanto.
-  const num = siguientePartidaLibre(p, T.seccionNueva);
-  const ing = nuevaI ? `I${T.seccionNueva}${num}` : String(datos.ingresos || '').trim().toUpperCase();
-  const gas = nuevaG ? `G${T.seccionNueva}${num}` : String(datos.gastos || '').trim().toUpperCase();
-  const comprobar = (codigo, lista) => {
-    if (!codigo) return;
-    const x = lista.find(y => y.codigo === codigo);
-    if (!x) throw new Error(`${codigo} no está en el Presupuesto.`);
-    if (T.seccion && x.seccion.indexOf(T.seccion) !== 0) throw new Error(`${codigo} no es de la sección «${SECCIONES.find(n => n.indexOf(T.seccion) === 0)}».`);
-  };
-  if (!nuevaI) comprobar(ing, p.ingresos);
-  if (!nuevaG) comprobar(gas, p.gastos);
-  const usada = hojasDeActividad(ss).find(a => (ing && !nuevaI && a.ingresos === ing) || (gas && !nuevaG && a.gastos === gas));
-  const nombre = (T.prefijo + titulo).slice(0, 90);
-  if (ss.getSheetByName(nombre)) throw new Error(`Ya hay una hoja llamada «${nombre}».`);
+  return conLockDePresupuesto(() => {
+    const p = leerPartidas(ss);
+    // El número se calcula ahora, no al abrir la ventana: alguien puede
+    // haber añadido partidas mientras tanto.
+    const num = siguientePartidaLibre(p, T.seccionNueva);
+    const ing = nuevaI ? `I${T.seccionNueva}${num}` : String(datos.ingresos || '').trim().toUpperCase();
+    const gas = nuevaG ? `G${T.seccionNueva}${num}` : String(datos.gastos || '').trim().toUpperCase();
+    const comprobar = (codigo, lista) => {
+      if (!codigo) return;
+      const x = lista.find(y => y.codigo === codigo);
+      if (!x) throw new Error(`${codigo} no está en el Presupuesto.`);
+      if (T.seccion && x.seccion.indexOf(T.seccion) !== 0) throw new Error(`${codigo} no es de la sección «${SECCIONES.find(n => n.indexOf(T.seccion) === 0)}».`);
+    };
+    if (!nuevaI) comprobar(ing, p.ingresos);
+    if (!nuevaG) comprobar(gas, p.gastos);
+    const usada = hojasDeActividad(ss).find(a => (ing && !nuevaI && a.ingresos === ing) || (gas && !nuevaG && a.gastos === gas));
+    const nombre = (T.prefijo + titulo).slice(0, 90);
+    if (ss.getSheetByName(nombre)) throw new Error(`Ya hay una hoja llamada «${nombre}».`);
 
-  const creadas = [];
-  if (nuevaI) { añadirPartida(ss, ing, titulo); creadas.push(ing); }
-  if (nuevaG) { añadirPartida(ss, gas, titulo); creadas.push(gas); }
-  if (creadas.length) SpreadsheetApp.flush();
+    const creadas = [];
+    if (nuevaI) { añadirPartida(ss, ing, titulo); creadas.push(ing); }
+    if (nuevaG) { añadirPartida(ss, gas, titulo); creadas.push(gas); }
+    if (creadas.length) SpreadsheetApp.flush();
+    insertarHojaDeActividad(ss, tipo, nombre, titulo, ing, gas, datos.subpartidas ? subpartidasPorDefecto(tipo, ing, gas) : [],
+      creadas.length ? `Partidas nuevas: ${creadas.join(', ')}` : '');
+    return { nombre: nombre, partidasNuevas: creadas,
+      aviso: usada ? `Ojo: la hoja «${usada.nombre}» ya usa alguna de estas partidas; las dos mostrarán los mismos asientos.` : '' };
+  });
+}
 
+/**
+ * Inserta y monta una hoja de actividad o de financiación (antes de
+ * Ajustes), la protege, actualiza la lista de subpartidas y la deja
+ * activa. subpartidas: [[código, descripción, presupuesto?]].
+ */
+function insertarHojaDeActividad(ss, tipo, nombre, titulo, ing, gas, subpartidas, detalle) {
+  const T = ACT.TIPOS[tipo];
   const ajustes = ss.getSheetByName(HOJAS.AJUSTES);
   const h = ss.insertSheet(nombre, ajustes ? ajustes.getIndex() - 1 : ss.getSheets().length);
   asegurarTamaño(h, 300, ACT.COLUMNAS);
   h.addDeveloperMetadata(ACT.META, T.meta);
-  conFormulasEnIngles(ss, () => montarHojaDeActividad(h, titulo, ing, gas,
-    datos.subpartidas ? subpartidasPorDefecto(tipo, ing, gas) : [], T.etiqueta));
+  conFormulasEnIngles(ss, () => montarHojaDeActividad(h, titulo, ing, gas, subpartidas, T.etiqueta));
   protegerHojaDeActividad(h);
   actualizarListaSubpartidas(ss);
   ss.setActiveSheet(h);
   registrar('INFO', `Hoja de ${tipo === 'financiacion' ? 'financiación' : 'actividad'} creada: ${nombre}`,
-    `Ingresos ${ing || '—'} · Gastos ${gas || '—'}` + (creadas.length ? ` · Partidas nuevas: ${creadas.join(', ')}` : ''));
-  return { nombre: nombre, partidasNuevas: creadas,
-    aviso: usada ? `Ojo: la hoja «${usada.nombre}» ya usa alguna de estas partidas; las dos mostrarán los mismos asientos.` : '' };
+    `Ingresos ${ing || '—'} · Gastos ${gas || '—'}` + (detalle ? ` · ${detalle}` : ''));
+  return h;
+}
+
+/** Lo que cambia el Presupuesto o crea hojas, de uno en uno. */
+function conLockDePresupuesto(fn) {
+  const lock = bloqueo();
+  if (!lock.tryLock(30000)) throw new Error('Hay otra persona creando partidas u hojas en este momento. Prueba en un minuto.');
+  try { return fn(); }
+  finally { lock.releaseLock(); }
+}
+
+
+// ==================================================================
+// PARTIDA NUEVA
+// ==================================================================
+
+/**
+ * Qué hacer con una partida nueva. Pura.
+ * datos: { seccion: 1-4, lado: 'ambos'|'ingresos'|'gastos', descripcion,
+ *          importeIngresos, importeGastos, hoja: bool, subpartidas: bool }
+ * → { errores, partidas: [{ codigo, descripcion, importe }],
+ *     hoja: null | { tipo, nombre, titulo, ingresos, gastos, subpartidas } }
+ * Las dos de una pareja llevan el mismo número (siguientePartidaLibre()).
+ * La hoja solo se crea en las secciones de actividad y de financiación.
+ */
+function planDePartida(datos, partidas, nombresDeHojas) {
+  const errores = [];
+  const seccion = parseInt(datos.seccion, 10);
+  const lados = { ambos: ['I', 'G'], ingresos: ['I'], gastos: ['G'] }[datos.lado];
+  const descripcion = String(datos.descripcion || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const importes = { I: importeOpcional(datos.importeIngresos), G: importeOpcional(datos.importeGastos) };
+  if (!(seccion >= 1 && seccion <= 4)) errores.push('Elige la sección.');
+  if (!lados) errores.push('Elige si la partida es de ingresos, de gastos o de los dos.');
+  if (!descripcion) errores.push('Falta el nombre de la partida.');
+  if (errores.length) return { errores: errores, partidas: [], hoja: null };
+
+  const num = siguientePartidaLibre(partidas, seccion);
+  const nuevas = lados.map(l => ({ codigo: `${l}${seccion}${num}`, descripcion: descripcion, importe: importes[l] }));
+  nuevas.forEach(n => {
+    if (n.importe !== n.importe) errores.push(`El importe presupuestado de ${n.codigo.charAt(0) === 'I' ? 'ingresos' : 'gastos'} no es un número válido.`);
+    const lista = n.codigo.charAt(0) === 'I' ? partidas.ingresos : partidas.gastos;
+    const igual = lista.find(x => x.codigo.charAt(1) === String(seccion) && normalizarTexto(x.descripcion) === normalizarTexto(descripcion));
+    if (igual) errores.push(`Ya existe ${igual.codigo} · ${igual.descripcion}.`);
+  });
+
+  const tipo = Object.keys(ACT.TIPOS).find(k => ACT.TIPOS[k].seccionNueva === seccion);
+  let hoja = null;
+  if (datos.hoja && tipo) {
+    const titulo = tituloDeHoja(descripcion);
+    const nombre = (ACT.TIPOS[tipo].prefijo + titulo).slice(0, 90);
+    if ((nombresDeHojas || []).indexOf(nombre) >= 0) errores.push(`Ya hay una hoja llamada «${nombre}». Cambia el nombre o desmarca la casilla de la hoja.`);
+    const codigo = l => (nuevas.find(n => n.codigo.charAt(0) === l) || {}).codigo || '';
+    hoja = { tipo: tipo, nombre: nombre, titulo: titulo, ingresos: codigo('I'), gastos: codigo('G'), subpartidas: !!datos.subpartidas };
+  }
+  return { errores: errores, partidas: nuevas, hoja: hoja };
+}
+
+/** Lo llama Partidas.html (pestaña Partida). */
+function crearPartida(datos) {
+  const ss = libro();
+  return conLockDePresupuesto(() => {
+    const plan = planDePartida(datos, leerPartidas(ss), ss.getSheets().map(h => h.getName()));
+    if (plan.errores.length) throw new Error(plan.errores.join(' '));
+    const filas = plan.partidas.map(n => añadirPartida(ss, n.codigo, n.descripcion, n.importe));
+    const codigos = plan.partidas.map(n => n.codigo).join(' y ');
+    if (plan.hoja) {
+      SpreadsheetApp.flush();
+      const H = plan.hoja;
+      insertarHojaDeActividad(ss, H.tipo, H.nombre, H.titulo, H.ingresos, H.gastos,
+        H.subpartidas ? subpartidasPorDefecto(H.tipo, H.ingresos, H.gastos) : [], `Partidas nuevas: ${codigos}`);
+    } else {
+      registrar('INFO', `Partida nueva: ${codigos}`, plan.partidas[0].descripcion);
+      const h = ss.getSheetByName(HOJAS.PRESUPUESTO);
+      ss.setActiveSheet(h);
+      h.getRange(filas[0], plan.partidas[0].codigo.charAt(0) === 'I' ? 1 : 5, 1, 4).activate();
+    }
+    const mensaje = `${codigos} · ${plan.partidas[0].descripcion}: añadida${plan.partidas.length > 1 ? 's' : ''} al Presupuesto`
+      + (plan.hoja ? `, con la hoja «${plan.hoja.nombre}».` : '.');
+    ss.toast(mensaje, 'Partida nueva', 8);
+    return { mensaje: mensaje };
+  });
+}
+
+
+// ==================================================================
+// SUBPARTIDA NUEVA
+// ==================================================================
+
+/**
+ * Qué hacer con una subpartida nueva. Pura.
+ * datos: { partida, sufijo, descripcion, presupuesto }
+ * actividades: las hojas de actividad, sin el objeto Sheet (actividadSimple()).
+ * → { errores, codigo, descripcion, presupuesto,
+ *     hoja: nombre de la hoja de la partida, o null si hay que crearla,
+ *     nueva: null | { tipo, nombre, titulo, ingresos, gastos } }
+ * Una partida sin hoja la estrena: de financiación en la sección 3 y de
+ * actividad en las demás, con su pareja I/G del mismo número si existe y
+ * ninguna otra hoja la usa.
+ */
+function planDeSubpartida(datos, partidas, actividades, nombresDeHojas) {
+  const errores = [];
+  const partida = String(codigoDeOpcion(String(datos.partida || ''))).trim().toUpperCase();
+  const todas = partidas.ingresos.concat(partidas.gastos);
+  const x = todas.find(y => y.codigo === partida);
+  const sufijo = normalizarTexto(datos.sufijo).replace(/\s+/g, '');
+  const descripcion = String(datos.descripcion || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const presupuesto = importeOpcional(datos.presupuesto);
+  if (!x) errores.push(partida ? `La partida ${partida} no está en el Presupuesto.` : 'Elige la partida.');
+  if (!/^[A-Z]{1,4}$/.test(sufijo)) errores.push('Después del código de la partida van de 1 a 4 letras (sin números): G23S, G12P…');
+  if (!descripcion) errores.push('Falta el nombre de la subpartida.');
+  if (presupuesto !== presupuesto) errores.push('El presupuesto no es un número válido.');
+  const codigo = partida + sufijo;
+  const res = { errores: errores, codigo: codigo, descripcion: descripcion, presupuesto: presupuesto, hoja: null, nueva: null };
+  if (!x) return res;
+
+  const repetida = actividades.find(a => a.subpartidas.some(s => s.codigo === codigo));
+  if (repetida) errores.push(`Ya existe la subpartida ${codigo}, en la hoja «${repetida.nombre}».`);
+  const suya = actividades.find(a => a.ingresos === partida || a.gastos === partida);
+  if (suya) {
+    if (suya.subpartidas.length >= ACT.FILAS_SUB)
+      errores.push(`La hoja «${suya.nombre}» ya tiene sus ${ACT.FILAS_SUB} subpartidas. Borra alguna que no se use.`);
+    res.hoja = suya.nombre;
+    return res;
+  }
+  const tipo = partida.charAt(1) === '3' ? 'financiacion' : 'actividad';
+  const pareja = (partida.charAt(0) === 'I' ? 'G' : 'I') + partida.slice(1);
+  const conPareja = todas.some(y => y.codigo === pareja) && !actividades.some(a => a.ingresos === pareja || a.gastos === pareja);
+  const titulo = tituloDeHoja(x.descripcion) || partida;
+  const nombres = nombresDeHojas || [];
+  let nombre = (ACT.TIPOS[tipo].prefijo + titulo).slice(0, 90);
+  if (nombres.indexOf(nombre) >= 0) nombre = (ACT.TIPOS[tipo].prefijo + titulo).slice(0, 84) + ` (${partida})`;
+  if (nombres.indexOf(nombre) >= 0) errores.push(`Ya hay una hoja llamada «${nombre}».`);
+  const lado = l => partida.charAt(0) === l ? partida : (conPareja ? pareja : '');
+  res.nueva = { tipo: tipo, nombre: nombre, titulo: titulo, ingresos: lado('I'), gastos: lado('G') };
+  return res;
+}
+
+/** Lo llama Partidas.html (pestaña Subpartida). */
+function crearSubpartida(datos) {
+  const ss = libro();
+  return conLockDePresupuesto(() => {
+    const actividades = hojasDeActividad(ss);
+    const plan = planDeSubpartida(datos, leerPartidas(ss), actividades.map(actividadSimple), ss.getSheets().map(h => h.getName()));
+    if (plan.errores.length) throw new Error(plan.errores.join(' '));
+    const fila = [plan.codigo, plan.descripcion, plan.presupuesto];
+    let mensaje;
+    if (plan.nueva) {
+      const N = plan.nueva;
+      insertarHojaDeActividad(ss, N.tipo, N.nombre, N.titulo, N.ingresos, N.gastos, [fila], `Subpartida nueva: ${plan.codigo}`);
+      mensaje = `Subpartida ${plan.codigo} · ${plan.descripcion} creada, con la hoja «${N.nombre}» para su partida.`;
+    } else {
+      const h = actividades.find(a => a.nombre === plan.hoja).hoja;
+      const codigos = h.getRange(ACT.PRIMERA_SUB, 1, ACT.FILAS_SUB, 1).getValues();
+      const libre = codigos.findIndex(f => String(f[0]).trim() === '');
+      if (libre < 0) throw new Error(`La hoja «${plan.hoja}» ya tiene sus ${ACT.FILAS_SUB} subpartidas.`);
+      const r = h.getRange(ACT.PRIMERA_SUB + libre, 1, 1, 3);
+      r.setValues([fila]);
+      actualizarListaSubpartidas(ss);
+      ss.setActiveSheet(h);
+      r.activate();
+      registrar('INFO', `Subpartida nueva: ${plan.codigo}`, `${plan.descripcion} · hoja ${plan.hoja}`);
+      mensaje = `Subpartida ${plan.codigo} · ${plan.descripcion} añadida a la hoja «${plan.hoja}».`;
+    }
+    ss.toast(mensaje, 'Subpartida nueva', 8);
+    return { mensaje: mensaje };
+  });
 }
 
 function montarHojaDeActividad(h, titulo, ing, gas, subpartidas, etiqueta) {
@@ -202,7 +429,8 @@ function montarHojaDeActividad(h, titulo, ing, gas, subpartidas, etiqueta) {
   h.getRange(ACT.FILA_SUB_CAB, 1, 1, 5).setValues([['Subpartida', 'Descripción', 'Presupuestado', 'Real', 'Diferencia']])
     .setFontWeight('bold').setBackground(TURQUESA).setFontColor('#FFFFFF');
   h.getRange(S, 1, N, 1).setNumberFormat('@');
-  if (subpartidas.length) h.getRange(S, 1, subpartidas.length, 2).setValues(subpartidas);
+  if (subpartidas.length) h.getRange(S, 1, subpartidas.length, 3)
+    .setValues(subpartidas.map(x => [x[0], x[1], x[2] === undefined ? '' : x[2]]));
   const formulas = [];
   for (let f = S; f <= U; f++) {
     formulas.push([`=IF($A${f}="",, IF(LEFT($A${f})="G", -1, 1)*SUMIFS(${cc('Cantidad')}, ${cc('Subpartida')}, $A${f}))`,

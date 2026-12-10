@@ -22,9 +22,10 @@ pero lo que se guarda es el código.
 
 !!! info "Si la partida que buscas no aparece"
 
-    Las partidas salen de la hoja **Presupuesto**. Si falta una, añádela allí
-    (ver [Actividades y presupuesto](actividades.md)) y ya aparecerá en la
-    lista.
+    Las partidas salen de la hoja **Presupuesto**. Si falta una, créala con
+    el botón **＋ Nueva partida o subpartida** del panel (ver
+    [Actividades y presupuesto](actividades.md#anadir-una-partida)) y ya
+    aparecerá en la lista. Lo mismo con una subpartida.
 
 La subpartida se elige igual. Tiene que ser **de la misma partida**: `G23T` va
 con `G23`. Si no lo es, la celda se pone roja.

@@ -12,7 +12,7 @@
  * importes, IBAN (entidad 9999, que no existe) y CIF. La documentación es
  * pública: no metas aquí nada real.
  *
- * - Las ventanas (Asientos.html, Subir.html, Actividad.html, Informes.html)
+ * - Las ventanas (Asientos.html, Subir.html, Partidas.html, Informes.html)
  *   se abren tal cual, con google.script.run simulado: lo que devuelve el
  *   «servidor» lo calcula el propio código del proyecto (contextoDeVentana(),
  *   planDeTransferencia()…) sobre los datos de abajo. Se rellenan con
@@ -411,10 +411,10 @@ function hojaConPanel() {
   const nombre = path.join(TMP, `panel-${++contador}.html`);
   fs.writeFileSync(nombre, `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
     <body style="margin:0"><div id="todo" style="display:flex;background:#f9fbfd;width:1130px">
-    <iframe src="${path.basename(hojaUrl)}" width="790" height="780" style="border:0"></iframe>
+    <iframe src="${path.basename(hojaUrl)}" width="790" height="900" style="border:0"></iframe>
     <div style="width:340px;border-left:1px solid #c4c7c5;background:#fff">
       <div style="display:flex;justify-content:space-between;padding:14px 16px 8px;font:18px 'Google Sans',Arial,sans-serif;color:#1f1f1f">Tesorería<span>✕</span></div>
-      <iframe src="${path.basename(panelUrl)}" width="340" height="730" style="border:0"></iframe>
+      <iframe src="${path.basename(panelUrl)}" width="340" height="850" style="border:0"></iframe>
     </div></div></body></html>`);
   return nombre;
 }
@@ -525,14 +525,10 @@ const archivoDePrueba = nombre => {
 };
 
 const INFORME = informe();
-const ACTIVIDAD_VARS = (() => {
-  const T = G.ACT.TIPOS.actividad;
-  const lista = xs => xs.map(x => ({ codigo: x.codigo, texto: `${x.codigo} — ${x.descripcion}`, seccion: x.seccion }));
-  const num = G.siguientePartidaLibre(PARTIDAS, T.seccionNueva);
-  return { partidas: JSON.stringify({ ingresos: lista(PARTIDAS.ingresos), gastos: lista(PARTIDAS.gastos), nueva: G.ACT.NUEVA,
-    nuevaIngresos: `I${T.seccionNueva}${num}`, nuevaGastos: `G${T.seccionNueva}${num}` }),
-    tipo: 'actividad', ejemplo: T.ejemplo, textoSubpartidas: T.textoSubpartidas };
-})();
+// La ventana de partidas, con la convivencia ya creada.
+const ventanaDePartidas = pestaña => ventana('Partidas',
+  { datos: JSON.stringify(G.datosDeVentanaDePartidas(PARTIDAS, [ACTIVIDAD], pestaña)) }, {},
+  { titulo: 'Nueva actividad, partida o subpartida', ancho: 540, alto: 590 });
 
 /*
  * Cada captura: archivo (dentro de docs/assets/img), la página que se abre,
@@ -696,8 +692,14 @@ const CAPTURAS = [
     }, recorte: ['#pantalla'] },
 
   // --- Actividades y presupuesto ---
-  { archivo: 'actividades/01.png', url: () => ventana('Actividad', ACTIVIDAD_VARS, {}, { titulo: 'Nueva hoja de actividad', ancho: 480, alto: 470 }),
-    pasos: async f => { await escribir(f, '#titulo', 'Campamento de verano'); }, recorte: 'modal' },
+  { archivo: 'actividades/01.png', url: () => ventanaDePartidas('actividad'),
+    pasos: async f => { await escribir(f, '#a_titulo', 'Campamento de verano'); }, recorte: 'modal' },
+  { archivo: 'actividades/05.png', url: () => ventanaDePartidas('partida'),
+    pasos: async f => { await escribir(f, '#p_nombre', 'Seguros'); await f.select('#p_seccion', '1');
+      await escribir(f, '#p_importeGastos', '350,00'); }, recorte: 'modal' },
+  { archivo: 'actividades/06.png', url: () => ventanaDePartidas('subpartida'),
+    pasos: async f => { await f.select('#s_partida', 'G23'); await escribir(f, '#s_nombre', 'Seguro de la actividad');
+      await escribir(f, '#s_presupuesto', '40,00'); }, recorte: 'modal' },
   { archivo: 'actividades/02.png', url: () => hoja(vistaActividad()), recorte: ['#pantalla'] },
   { archivo: 'actividades/03.png', url: () => hoja(vistaPresupuesto(false)), recorte: ['#pantalla'] },
   { archivo: 'actividades/04.png', url: () => hoja(vistaPresupuesto(true)), recorte: ['#pantalla'] },

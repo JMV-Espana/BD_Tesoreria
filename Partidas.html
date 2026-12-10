@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Ubuntu, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 14px; color: #222; margin: 0; padding: 0 8px 4px; }
+  [hidden] { display: none !important; }
+  .pestanas { display: flex; gap: 4px; border-bottom: 2px solid #c4c9dc; margin-bottom: 6px; }
+  .pestanas button { flex: 1; background: #f6f7fb; color: #445; border: 1px solid #c4c9dc; border-bottom: 0; border-radius: 6px 6px 0 0;
+                     padding: 8px 4px; font-size: 13.5px; cursor: pointer; font-family: inherit; }
+  .pestanas button:hover { background: #eef0f8; }
+  .pestanas button.activa { background: #6075BB; border-color: #6075BB; color: #fff; font-weight: 500; }
+  .ayuda { color: #556; font-size: 12.5px; margin: 8px 0 2px; }
+  label.campo { display: block; font-weight: bold; margin: 12px 0 4px; }
+  input[type=text], select { width: 100%; padding: 6px; font-size: 14px; font-family: inherit; }
+  .fila { display: flex; gap: 10px; }
+  .fila > div { flex: 1; }
+  .codigo { display: flex; align-items: center; }
+  .codigo .prefijo { padding: 6px 8px; background: #f3f3f3; border: 1px solid #ccc; border-right: 0; font-family: monospace; font-size: 14px; min-width: 44px; text-align: center; }
+  .codigo input { font-family: monospace; text-transform: uppercase; }
+  .opcion { display: block; margin: 4px 0; font-weight: normal; }
+  .check { display: block; margin-top: 12px; font-weight: normal; }
+  .check.sub { margin-left: 22px; margin-top: 6px; }
+  .nota { color: #666; font-size: 12px; margin-top: 4px; }
+  .resumen { background: #f6f7fb; border-radius: 6px; padding: 8px 10px; margin-top: 14px; font-size: 13px; line-height: 1.5; }
+  .resumen.mal { background: #fdecee; }
+  .pie { margin-top: 16px; text-align: right; }
+  .pie button { background: #6075BB; color: #fff; border: 0; border-radius: 4px; padding: 8px 18px; font-size: 14px; cursor: pointer; font-family: inherit; }
+  .pie button:disabled { background: #AAB3D6; }
+  .pie button.cancelar { background: #888; }
+  #estado { margin-top: 10px; }
+  .error { background: #FDECEA; border-left: 4px solid #D93025; padding: 8px 10px; }
+  .ok { background: #FFF6E5; border-left: 4px solid #D9A441; padding: 8px 10px; }
+</style>
+</head>
+<body data-datos="<?= datos ?>">
+  <div class="pestanas">
+    <button data-p="actividad">Actividad</button>
+    <button data-p="financiacion">Financiación</button>
+    <button data-p="partida">Partida</button>
+    <button data-p="subpartida">Subpartida</button>
+  </div>
+
+  <!-- Actividad y Financiación: el mismo formulario -->
+  <div id="f_actividad">
+    <div class="ayuda" id="a_ayuda"></div>
+    <label class="campo" for="a_titulo">Título</label>
+    <input type="text" id="a_titulo">
+
+    <div class="fila">
+      <div>
+        <label class="campo" for="a_ingresos">Partida de ingresos</label>
+        <select id="a_ingresos"></select>
+      </div>
+      <div>
+        <label class="campo" for="a_gastos">Partida de gastos</label>
+        <select id="a_gastos"></select>
+      </div>
+    </div>
+    <div class="nota" id="a_nota"></div>
+
+    <label class="check"><input type="checkbox" id="a_subpartidas" checked> <span id="a_textoSub"></span></label>
+    <div class="resumen" id="a_resumen"></div>
+  </div>
+
+  <!-- Partida -->
+  <div id="f_partida" hidden>
+    <div class="ayuda">Una partida es un concepto del presupuesto: «Seguros», «Material de oficina», «Campamento de verano»…
+      Se añade al final de la hoja Presupuesto.</div>
+    <label class="campo" for="p_nombre">Nombre</label>
+    <input type="text" id="p_nombre" placeholder="Seguros">
+
+    <label class="campo" for="p_seccion">Sección</label>
+    <select id="p_seccion"></select>
+
+    <label class="campo">Es de…</label>
+    <label class="opcion"><input type="radio" name="p_lado" value="ambos"> Ingresos y gastos (dos partidas con el mismo número)</label>
+    <label class="opcion"><input type="radio" name="p_lado" value="ingresos"> Solo ingresos</label>
+    <label class="opcion"><input type="radio" name="p_lado" value="gastos" checked> Solo gastos</label>
+
+    <div class="fila">
+      <div id="p_cajaIngresos">
+        <label class="campo" for="p_importeIngresos">Presupuesto de ingresos</label>
+        <input type="text" id="p_importeIngresos" placeholder="0,00 €  (opcional)">
+      </div>
+      <div id="p_cajaGastos">
+        <label class="campo" for="p_importeGastos">Presupuesto de gastos</label>
+        <input type="text" id="p_importeGastos" placeholder="0,00 €  (opcional)">
+      </div>
+    </div>
+
+    <div id="p_conHoja" hidden>
+      <label class="check"><input type="checkbox" id="p_hoja" checked> <span id="p_textoHoja"></span></label>
+      <label class="check sub"><input type="checkbox" id="p_subpartidas" checked> <span id="p_textoSub"></span></label>
+    </div>
+    <div class="resumen" id="p_resumen"></div>
+  </div>
+
+  <!-- Subpartida -->
+  <div id="f_subpartida" hidden>
+    <div class="ayuda">Una subpartida detalla una partida: dentro de «G23 · Convivencia», el transporte (G23T) o el alojamiento (G23A).
+      Se elige en la columna Subpartida de Caja.</div>
+    <label class="campo" for="s_partida">Partida</label>
+    <select id="s_partida"></select>
+
+    <label class="campo" for="s_nombre">Nombre</label>
+    <input type="text" id="s_nombre" placeholder="Seguros">
+
+    <div class="fila">
+      <div>
+        <label class="campo" for="s_sufijo">Código</label>
+        <div class="codigo"><span class="prefijo" id="s_prefijo">—</span><input type="text" id="s_sufijo" maxlength="4"></div>
+        <div class="nota">El de la partida y de 1 a 4 letras.</div>
+      </div>
+      <div>
+        <label class="campo" for="s_presupuesto">Presupuesto</label>
+        <input type="text" id="s_presupuesto" placeholder="0,00 €  (opcional)">
+      </div>
+    </div>
+    <div class="resumen" id="s_resumen">Elige la partida.</div>
+  </div>
+
+  <div class="pie">
+    <button class="cancelar" onclick="google.script.host.close()">Cancelar</button>
+    <button id="crear">Crear</button>
+  </div>
+  <div id="estado"></div>
+
+<script>
+/* Sin dobles barras en este script (CLAUDE.md §5). */
+var D = JSON.parse(document.body.dataset.datos);
+var pestana = D.pestaña;
+var ladoTocado = false, sufijoTocado = false;
+
+function $(id) { return document.getElementById(id); }
+function opcion(s, valor, texto) {
+  var o = document.createElement('option'); o.value = valor; o.textContent = texto; s.appendChild(o); return o;
+}
+function texto(el, t) { el.textContent = t; }
+function estado(clase, t) {
+  var e = $('estado'); e.innerHTML = '';
+  if (!t) return;
+  var d = document.createElement('div'); d.className = clase; d.textContent = t; e.appendChild(d);
+}
+function tituloDeHoja(t) { return String(t || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function letras(t) {
+  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]+/g, ' ').trim();
+}
+function todasLasPartidas() { return D.partidas.ingresos.concat(D.partidas.gastos); }
+function hojaDe(codigo) {
+  return D.hojas.filter(function (h) { return h.ingresos === codigo || h.gastos === codigo; })[0] || null;
+}
+function nombresDeHojas() { return D.hojas.map(function (h) { return h.nombre; }); }
+
+/* ---------- Pestañas ---------- */
+function mostrar(p) {
+  pestana = p;
+  document.querySelectorAll('.pestanas button').forEach(function (b) { b.className = b.dataset.p === p ? 'activa' : ''; });
+  var esAct = p === 'actividad' || p === 'financiacion';
+  $('f_actividad').hidden = !esAct;
+  $('f_partida').hidden = p !== 'partida';
+  $('f_subpartida').hidden = p !== 'subpartida';
+  texto($('crear'), esAct ? 'Crear la hoja' : p === 'partida' ? 'Crear la partida' : 'Crear la subpartida');
+  estado('', '');
+  if (esAct) prepararActividad();
+  if (p === 'partida') resumenPartida();
+  if (p === 'subpartida') resumenSubpartida();
+}
+document.querySelectorAll('.pestanas button').forEach(function (b) {
+  b.addEventListener('click', function () { mostrar(b.dataset.p); });
+});
+
+/* ---------- Actividad y Financiación ---------- */
+function prepararActividad() {
+  var T = D.tipos[pestana];
+  var num = D.libres[T.seccionNueva - 1];
+  var fin = pestana === 'financiacion';
+  texto($('a_ayuda'), fin
+    ? 'Una actividad para sacar fondos (lotería, rastrillo…): crea su hoja «Fin · …» y sus partidas en la sección 3, Financiación.'
+    : 'Una convivencia, un campamento, una salida…: crea su hoja «Act · …», con su presupuesto y sus movimientos, y sus partidas en la sección 2, Actividades.');
+  $('a_titulo').placeholder = T.ejemplo;
+  texto($('a_textoSub'), T.textoSubpartidas);
+  texto($('a_nota'), 'Una partida nueva se añade al final del Presupuesto con el título como descripción; pon allí su importe presupuestado.'
+    + (T.seccion ? ' Las que ya existen solo se ofrecen si son de la sección 3, Financiación.' : ''));
+  [['a_ingresos', D.partidas.ingresos, 'I'], ['a_gastos', D.partidas.gastos, 'G']].forEach(function (x) {
+    var s = $(x[0]); s.innerHTML = '';
+    opcion(s, D.nueva, 'Nueva partida ' + x[2] + T.seccionNueva + num).selected = true;
+    x[1].filter(function (p) { return !T.seccion || p.seccion.indexOf(T.seccion) === 0; })
+      .forEach(function (p) { opcion(s, p.codigo, p.codigo + ' — ' + p.descripcion); });
+    opcion(s, '', '(ninguna)');
+  });
+  resumenActividad();
+}
+function resumenActividad() {
+  var T = D.tipos[pestana];
+  var titulo = tituloDeHoja($('a_titulo').value);
+  var r = $('a_resumen'), partes = [];
+  var mal = false;
+  if (!titulo) partes.push('Escribe el título de la actividad.');
+  else {
+    var nombre = T.prefijo + titulo;
+    if (nombresDeHojas().indexOf(nombre) >= 0) { mal = true; partes.push('Ya hay una hoja llamada «' + nombre + '».'); }
+    else partes.push('Se creará la hoja «' + nombre + '».');
+  }
+  ['a_ingresos', 'a_gastos'].forEach(function (id) {
+    var v = $(id).value;
+    if (v && v !== D.nueva) {
+      var h = hojaDe(v);
+      if (h) partes.push('Ojo: ' + v + ' ya tiene la hoja «' + h.nombre + '»; las dos mostrarán los mismos asientos.');
+    }
+  });
+  if (!$('a_ingresos').value && !$('a_gastos').value) { mal = true; partes.push('Elige al menos una partida.'); }
+  r.className = 'resumen' + (mal ? ' mal' : '');
+  texto(r, partes.join(' '));
+}
+['a_titulo', 'a_ingresos', 'a_gastos'].forEach(function (id) {
+  $(id).addEventListener('input', resumenActividad);
+  $(id).addEventListener('change', resumenActividad);
+});
+
+/* ---------- Partida ---------- */
+(function () {
+  var s = $('p_seccion');
+  opcion(s, '', 'Elige la sección…');
+  D.secciones.forEach(function (n, i) { opcion(s, String(i + 1), n); });
+})();
+function ladoDePartida() {
+  var r = document.querySelector('input[name=p_lado]:checked');
+  return r ? r.value : '';
+}
+function tipoDeSeccion(sec) {
+  return Object.keys(D.tipos).filter(function (k) { return D.tipos[k].seccionNueva === sec; })[0] || '';
+}
+function resumenPartida() {
+  var sec = parseInt($('p_seccion').value, 10) || 0;
+  var lado = ladoDePartida();
+  var nombre = $('p_nombre').value.replace(/\s+/g, ' ').trim();
+  $('p_cajaIngresos').hidden = lado === 'gastos';
+  $('p_cajaGastos').hidden = lado === 'ingresos';
+  var tipo = tipoDeSeccion(sec);
+  $('p_conHoja').hidden = !tipo;
+  $('p_subpartidas').disabled = !$('p_hoja').checked;
+  if (tipo) {
+    texto($('p_textoHoja'), 'Crear también su hoja de ' + (tipo === 'financiacion' ? 'financiación' : 'actividad')
+      + ' («' + D.tipos[tipo].prefijo + (tituloDeHoja(nombre) || '…') + '»)');
+    texto($('p_textoSub'), D.tipos[tipo].textoSubpartidas);
+  }
+  var r = $('p_resumen');
+  r.className = 'resumen';
+  if (!sec) { texto(r, 'Elige la sección.'); return; }
+  var num = D.libres[sec - 1];
+  var codigos = (lado === 'ambos' ? ['I', 'G'] : lado === 'ingresos' ? ['I'] : ['G']).map(function (l) { return l + sec + num; });
+  var t = 'Se creará' + (codigos.length > 1 ? 'n ' : ' ') + codigos.join(' y ') + (nombre ? ' · ' + nombre : '') + ' en el Presupuesto';
+  if (tipo && $('p_hoja').checked) t += ', con su hoja «' + D.tipos[tipo].prefijo + (tituloDeHoja(nombre) || '…') + '»';
+  texto(r, t + '.');
+}
+$('p_seccion').addEventListener('change', function () {
+  var sec = parseInt($('p_seccion').value, 10) || 0;
+  if (!ladoTocado && sec) document.querySelector('input[name=p_lado][value=' + (tipoDeSeccion(sec) ? 'ambos' : 'gastos') + ']').checked = true;
+  resumenPartida();
+});
+document.querySelectorAll('input[name=p_lado]').forEach(function (r) {
+  r.addEventListener('change', function () { ladoTocado = true; resumenPartida(); });
+});
+['p_nombre', 'p_hoja'].forEach(function (id) {
+  $(id).addEventListener('input', resumenPartida);
+  $(id).addEventListener('change', resumenPartida);
+});
+
+/* ---------- Subpartida ---------- */
+(function () {
+  var s = $('s_partida');
+  opcion(s, '', 'Elige la partida…');
+  [['Ingresos', D.partidas.ingresos], ['Gastos', D.partidas.gastos]].forEach(function (g) {
+    var og = document.createElement('optgroup'); og.label = g[0]; s.appendChild(og);
+    g[1].forEach(function (p) { opcion(og, p.codigo, p.codigo + ' — ' + p.descripcion); });
+  });
+})();
+function usadas() {
+  var u = [];
+  D.hojas.forEach(function (h) { u = u.concat(h.subpartidas); });
+  return u;
+}
+function sugerirSufijo(nombre, partida) {
+  var palabras = letras(nombre).split(' ').filter(Boolean);
+  if (!palabras.length || !partida) return '';
+  var p = palabras[0], cands = [p.slice(0, 1), p.slice(0, 2)];
+  if (palabras.length > 1) cands.push(palabras.map(function (w) { return w.charAt(0); }).join('').slice(0, 4));
+  cands.push(p.slice(0, 3), p.slice(0, 4));
+  var u = usadas();
+  return cands.filter(function (c) { return /^[A-Z]{1,4}$/.test(c) && u.indexOf(partida + c) < 0; })[0] || '';
+}
+function resumenSubpartida() {
+  var partida = $('s_partida').value;
+  texto($('s_prefijo'), partida || '—');
+  if (!sufijoTocado) $('s_sufijo').value = sugerirSufijo($('s_nombre').value, partida);
+  var sufijo = letras($('s_sufijo').value).replace(/\s+/g, '');
+  var r = $('s_resumen');
+  r.className = 'resumen';
+  if (!partida) { texto(r, 'Elige la partida.'); return; }
+  var codigo = partida + sufijo;
+  if (sufijo && usadas().indexOf(codigo) >= 0) { r.className = 'resumen mal'; texto(r, 'Ya existe la subpartida ' + codigo + '.'); return; }
+  var h = hojaDe(partida);
+  var t = 'Subpartida ' + (sufijo ? codigo : partida + '…');
+  if (h) {
+    if (h.subpartidas.length >= D.maxSubpartidas) {
+      r.className = 'resumen mal';
+      texto(r, 'La hoja «' + h.nombre + '» ya tiene sus ' + D.maxSubpartidas + ' subpartidas. Borra alguna que no se use.');
+      return;
+    }
+    texto(r, t + ': se añadirá a la hoja «' + h.nombre + '».');
+    return;
+  }
+  var x = todasLasPartidas().filter(function (p) { return p.codigo === partida; })[0];
+  var tipo = partida.charAt(1) === '3' ? 'financiacion' : 'actividad';
+  var pareja = (partida.charAt(0) === 'I' ? 'G' : 'I') + partida.slice(1);
+  var conPareja = todasLasPartidas().some(function (p) { return p.codigo === pareja; }) && !hojaDe(pareja);
+  var nombre = D.tipos[tipo].prefijo + (tituloDeHoja(x && x.descripcion) || partida);
+  if (nombresDeHojas().indexOf(nombre) >= 0) nombre += ' (' + partida + ')';
+  texto(r, t + '. La partida ' + partida + ' aún no tiene hoja: se creará «' + nombre + '»'
+    + (conPareja ? ', también con ' + pareja : '') + ', donde verás su presupuesto, sus subpartidas y sus movimientos.');
+}
+$('s_partida').addEventListener('change', resumenSubpartida);
+$('s_nombre').addEventListener('input', resumenSubpartida);
+$('s_sufijo').addEventListener('input', function () { sufijoTocado = $('s_sufijo').value !== ''; resumenSubpartida(); });
+
+/* ---------- Crear ---------- */
+function datosDelFormulario() {
+  if (pestana === 'actividad' || pestana === 'financiacion') return { funcion: 'crearHojaDeActividad', datos: {
+    tipo: pestana, titulo: $('a_titulo').value, ingresos: $('a_ingresos').value, gastos: $('a_gastos').value,
+    subpartidas: $('a_subpartidas').checked } };
+  if (pestana === 'partida') return { funcion: 'crearPartida', datos: {
+    seccion: $('p_seccion').value, lado: ladoDePartida(), descripcion: $('p_nombre').value,
+    importeIngresos: $('p_importeIngresos').value, importeGastos: $('p_importeGastos').value,
+    hoja: !$('p_conHoja').hidden && $('p_hoja').checked, subpartidas: $('p_subpartidas').checked } };
+  return { funcion: 'crearSubpartida', datos: {
+    partida: $('s_partida').value, sufijo: $('s_sufijo').value, descripcion: $('s_nombre').value,
+    presupuesto: $('s_presupuesto').value } };
+}
+$('crear').addEventListener('click', function () {
+  var f = datosDelFormulario();
+  var b = $('crear');
+  b.disabled = true;
+  estado('ok', 'Creando…');
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (r && r.aviso) { b.disabled = false; estado('ok', 'Hoja «' + r.nombre + '» creada. ' + r.aviso); }
+      else google.script.host.close();
+    })
+    .withFailureHandler(function (err) { b.disabled = false; estado('error', err.message || String(err)); })[f.funcion](f.datos);
+});
+
+mostrar(pestana);
+</script>
+</body>
+</html>

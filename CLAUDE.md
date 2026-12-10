@@ -27,7 +27,7 @@ código no coincide, **manda el código**.
 | `01_Caja.js` | `leerCaja()` / `filaDeCaja()`, ID de transacción, orden, `codigoDeOpcion()`, dividir asiento, traspasos, facturas, diálogo de subida (`recibirArchivo()`) |
 | `02_Extractos.js` | Importación del Excel del banco: `leerExtracto()` y `planificarImportacion()` (puras), `importarExtracto()` |
 | `03_Socios.js` | `identificarSocio()` y `planificarSincronizacion()` (puras), `sincronizarConBdSocios()`, caché de pagos de BD Socios |
-| `04_Actividades.js` | Hojas de actividad y lista de subpartidas |
+| `04_Actividades.js` | Hojas de actividad, lista de subpartidas y la ventana «Nueva actividad, partida o subpartida» (`planDePartida()`, `planDeSubpartida()`, puras) |
 | `05_Informes.js` | `calcularInforme()` / `calcularInformeActividad()` (puras) y PDF |
 | `06_Ejercicios.js` | Crear el ejercicio siguiente (`ejercicioSiguiente()`, sin ventanas), traer saldos iniciales |
 | `07_Diagnostico.js` | `diagnostico()` / `diagnosticoDelLibro()` y `pruebasTesoreria()` (casos con datos inventados) |
@@ -36,7 +36,8 @@ código no coincide, **manda el código**.
 | `10_Consola.js` | Consola nacional: centros, estado, crear libros de cada año, reparar todos, informe nacional (el ejercicio lo da la fecha de corte: `libroDelEjercicio()` sigue «Ejercicio anterior» desde el libro que apunta la consola) |
 | `Asientos.html` | La ventana de asientos (traspaso, transferencias, pendientes, por completar, facturas, efectivo) |
 | `Panel.html` | Panel lateral con un botón por tarea |
-| `Subir.html`, `Actividad.html`, `Informes.html` | Diálogos |
+| `Partidas.html` | Ventana con pestañas Actividad, Financiación, Partida y Subpartida (en el panel, grupo «Presupuesto y actividades») |
+| `Subir.html`, `Informes.html` | Diálogos |
 | `Informe.html` | Plantilla del PDF (scriptlets de HtmlService) |
 | `Config.js` | Solo de la instalación antigua; no está en git ni se despliega nunca (§6) |
 | `DESPLIEGUE.md` | Consola, libro plantilla, libros del piloto, cómo se publica cada versión y cómo se migra el centro antiguo |
@@ -162,7 +163,14 @@ nueva, va al final de `CAJA.COLUMNAS` y se crea con «Reparar».
   Código `[IG][1-4]\d+`; la sección se deduce del dígito. Una hoja de
   actividad nueva crea por defecto las suyas (`siguientePartidaLibre()`:
   mismo número en I y G; `añadirPartida()`: al final de su lado de la
-  tabla, solo código y descripción).
+  tabla, código, descripción y, si se da, importe). Desde el panel se crean
+  con la ventana `Partidas.html`.
+- **Las subpartidas viven solo en la hoja de actividad de su partida**
+  (filas 11-22). Una subpartida nueva de una partida sin hoja **la estrena**,
+  sea de la sección que sea (`planDeSubpartida()`: «Fin · …» en la 3, «Act · …»
+  en las demás, con su pareja I/G si existe y no tiene hoja). Lo decidió el
+  mantenedor (2026-12) frente a una tabla de subpartidas aparte, que habría
+  cambiado la estructura.
 - **Lo que escribe una persona manda**: la importación y la sincronización
   solo rellenan Partida, Método, etc. si están vacíos.
 - **Script vinculado en cada libro + despliegue central** (decisión de

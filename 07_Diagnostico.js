@@ -409,6 +409,60 @@ function pruebasTesoreria() {
   caso('Partida nueva: libre en los dos lados', siguientePartidaLibre({ ingresos: [{ codigo: 'I21' }, { codigo: 'I23' }],
     gastos: [{ codigo: 'G24' }, { codigo: 'G31' }] }, 2), 5);
   caso('Partida nueva: sección vacía', siguientePartidaLibre({ ingresos: [{ codigo: 'I11' }], gastos: [] }, 3), 1);
+
+  // --- Ventana de partidas: partida y subpartida nuevas ---
+  const conDesc = lista => lista.map(x => ({ codigo: x[0], descripcion: x[1], seccion: SECCIONES[parseInt(x[0].charAt(1), 10) - 1] }));
+  const presu = { ingresos: conDesc(PRESUPUESTO.INGRESOS.concat([['I23', 'Convivencia de otoño']])),
+                  gastos: conDesc(PRESUPUESTO.GASTOS.concat([['G23', 'Convivencia de otoño']])) };
+  const hojasAct = [{ nombre: 'Act · Convivencia de otoño', tipo: 'actividad', titulo: 'Convivencia de otoño', ingresos: 'I23', gastos: 'G23',
+    subpartidas: [{ codigo: 'G23A', descripcion: 'Alojamiento' }, { codigo: 'G23T', descripcion: 'Transporte' }] }];
+  const pp = planDePartida({ seccion: 1, lado: 'gastos', descripcion: '  Seguros ', importeGastos: '120,50' }, presu, []);
+  caso('Partida: solo gastos, con importe', [pp.errores, pp.partidas, pp.hoja],
+    [[], [{ codigo: 'G15', descripcion: 'Seguros', importe: 120.5 }], null]);
+  const pa = planDePartida({ seccion: 2, lado: 'ambos', descripcion: 'Campamento: verano', hoja: true, subpartidas: true }, presu, []);
+  caso('Partida: pareja de actividad con su hoja', [pa.partidas.map(x => [x.codigo, x.importe]), pa.hoja],
+    [[['I24', ''], ['G24', '']], { tipo: 'actividad', nombre: 'Act · Campamento verano', titulo: 'Campamento verano',
+      ingresos: 'I24', gastos: 'G24', subpartidas: true }]);
+  caso('Partida: de financiación, solo ingresos', planDePartida({ seccion: 3, lado: 'ingresos', descripcion: 'Lotería', hoja: true }, presu, []).hoja,
+    { tipo: 'financiacion', nombre: 'Fin · Lotería', titulo: 'Lotería', ingresos: 'I32', gastos: '', subpartidas: false });
+  caso('Partida: en Operaciones nunca crea hoja', planDePartida({ seccion: 1, lado: 'ambos', descripcion: 'Rifa', hoja: true }, presu, []).hoja, null);
+  caso('Partida: errores', [
+    planDePartida({ seccion: '', lado: 'gastos', descripcion: 'X' }, presu, []).errores,
+    planDePartida({ seccion: 1, lado: '', descripcion: '' }, presu, []).errores,
+    planDePartida({ seccion: 1, lado: 'gastos', descripcion: 'material', importeGastos: 'mucho' }, presu, []).errores,
+    planDePartida({ seccion: 2, lado: 'ambos', descripcion: 'Pascua', hoja: true }, presu, ['Act · Pascua']).errores
+  ], [['Elige la sección.'],
+    ['Elige si la partida es de ingresos, de gastos o de los dos.', 'Falta el nombre de la partida.'],
+    ['El importe presupuestado de gastos no es un número válido.', 'Ya existe G12 · Material.'],
+    ['Ya hay una hoja llamada «Act · Pascua». Cambia el nombre o desmarca la casilla de la hoja.']]);
+
+  const ps = planDeSubpartida({ partida: 'G23', sufijo: 's', descripcion: 'Seguros', presupuesto: '40' }, presu, hojasAct, []);
+  caso('Subpartida: a la hoja de su partida', [ps.errores, ps.codigo, ps.presupuesto, ps.hoja, ps.nueva],
+    [[], 'G23S', 40, 'Act · Convivencia de otoño', null]);
+  const pn = planDeSubpartida({ partida: 'G12 · Material', sufijo: 'Pá', descripcion: 'Papelería' }, presu, hojasAct, ['Act · Material']);
+  caso('Subpartida: partida sin hoja la estrena, con su pareja', [pn.errores, pn.codigo, pn.presupuesto, pn.nueva],
+    [[], 'G12PA', '', { tipo: 'actividad', nombre: 'Act · Material (G12)', titulo: 'Material', ingresos: 'I12', gastos: 'G12' }]);
+  caso('Subpartida: en Donaciones, hoja de actividad con su pareja', planDeSubpartida(
+    { partida: 'I41', sufijo: 'P', descripcion: 'Parroquia' }, presu, hojasAct, []).nueva,
+    { tipo: 'actividad', nombre: 'Act · Donaciones recibidas', titulo: 'Donaciones recibidas', ingresos: 'I41', gastos: 'G41' });
+  caso('Subpartida: sección 3', planDeSubpartida({ partida: 'G31', sufijo: 'P', descripcion: 'Promoción' }, presu, hojasAct, []).nueva.tipo,
+    'financiacion');
+  caso('Subpartida: la pareja con hoja propia no entra', planDeSubpartida({ partida: 'G22', sufijo: 'X', descripcion: 'X' }, presu,
+    hojasAct.concat([{ nombre: 'Act · Encuentro', ingresos: 'I22', gastos: '', subpartidas: [] }]), []).nueva,
+    { tipo: 'actividad', nombre: 'Act · Actividades JMV externas', titulo: 'Actividades JMV externas', ingresos: '', gastos: 'G22' });
+  caso('Subpartida: errores', [
+    planDeSubpartida({ partida: 'G23', sufijo: 'T', descripcion: 'Taxi' }, presu, hojasAct, []).errores,
+    planDeSubpartida({ partida: 'G23', sufijo: 'T2', descripcion: '' }, presu, hojasAct, []).errores,
+    planDeSubpartida({ partida: 'G99', sufijo: 'A', descripcion: 'A', presupuesto: 'x' }, presu, hojasAct, []).errores,
+    planDeSubpartida({ partida: 'I23', sufijo: 'Z', descripcion: 'Z' }, presu, [Object.assign({}, hojasAct[0],
+      { subpartidas: Array.from({ length: ACT.FILAS_SUB }, (x, i) => ({ codigo: 'G23' + String.fromCharCode(65 + i) })) })], []).errores
+  ], [['Ya existe la subpartida G23T, en la hoja «Act · Convivencia de otoño».'],
+    ['Después del código de la partida van de 1 a 4 letras (sin números): G23S, G12P…', 'Falta el nombre de la subpartida.'],
+    ['La partida G99 no está en el Presupuesto.', 'El presupuesto no es un número válido.'],
+    [`La hoja «Act · Convivencia de otoño» ya tiene sus ${ACT.FILAS_SUB} subpartidas. Borra alguna que no se use.`]]);
+  const dv = datosDeVentanaDePartidas(presu, hojasAct, 'subpartida');
+  caso('Ventana de partidas: pestaña, números libres y subpartidas usadas', [dv.pestaña, dv.libres, dv.hojas[0].subpartidas,
+    datosDeVentanaDePartidas(presu, [], 'otra').pestaña], ['subpartida', [5, 4, 2, 2], ['G23A', 'G23T'], 'actividad']);
   caso('Tipo de hoja por su metadato', [tipoDeActividad('1'), tipoDeActividad('financiacion'), tipoDeActividad('')],
     ['actividad', 'financiacion', 'actividad']);
   caso('Saldos a una fecha', saldosALaFecha(mov, { banco: 1000, efectivo: 10 }, D(31, 8, 2027)), { banco: 1035, efectivo: 10 });

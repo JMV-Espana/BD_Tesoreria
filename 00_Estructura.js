@@ -873,10 +873,10 @@ function siguientePartidaLibre(partidas, seccion) {
 
 /**
  * Añade una partida al final de su lado de la tabla del Presupuesto
- * (A-D ingresos, E-H gastos), sin importe. La sección y Cuentas salen
- * solas por fórmula.
+ * (A-D ingresos, E-H gastos), con el importe presupuestado si lo hay.
+ * La sección y Cuentas salen solas por fórmula. Devuelve la fila.
  */
-function añadirPartida(ss, codigo, descripcion) {
+function añadirPartida(ss, codigo, descripcion, importe) {
   const h = ss.getSheetByName(HOJAS.PRESUPUESTO);
   const P = PRESUPUESTO.PRIMERA_FILA;
   const col = codigo.charAt(0) === 'I' ? 1 : 5;
@@ -888,6 +888,7 @@ function añadirPartida(ss, codigo, descripcion) {
   if (fila > h.getMaxRows()) h.insertRowsAfter(h.getMaxRows(), 50);
   h.getRange(fila, col).setNumberFormat('@').setValue(codigo);
   h.getRange(fila, col + 2).setValue(descripcion);
+  if (typeof importe === 'number') h.getRange(fila, col + 3).setValue(importe);
   return fila;
 }
 
@@ -1227,6 +1228,9 @@ function entradasDelMenu(consola) {
     ['Sincronizar cuotas con BD Socios', 'sincronizarConBdSociosAhora'],
     ['Generar informe contable…', 'abrirInformes'],
     '-',
+    ['＋ Nueva actividad o financiación…', 'abrirNuevaActividad'],
+    ['＋ Nueva partida o subpartida…', 'abrirNuevaPartida'],
+    '-',
     { sub: 'Caja', entradas: [
       ['Ordenar por fecha de pago', 'ordenarCajaAhora'],
       ['Asignar los ID de transacción que falten', 'asignarIdsQueFaltan'],
@@ -1236,11 +1240,8 @@ function entradasDelMenu(consola) {
       ['El asiento seleccionado no es un traspaso', 'deshacerTraspasoSeleccionado'],
       '-',
       ['Adjuntar factura al asiento seleccionado…', 'abrirAdjuntarFactura'],
-      ['Vincular facturas subidas a la carpeta', 'vincularFacturasDeLaCarpeta']
-    ] },
-    { sub: 'Actividades', entradas: [
-      ['Nueva hoja de actividad…', 'abrirNuevaActividad'],
-      ['Nueva hoja de financiación…', 'abrirNuevaFinanciacion'],
+      ['Vincular facturas subidas a la carpeta', 'vincularFacturasDeLaCarpeta'],
+      '-',
       ['Actualizar la lista de subpartidas', 'actualizarListaSubpartidasAhora']
     ] },
     { sub: 'Ejercicio', entradas: [
