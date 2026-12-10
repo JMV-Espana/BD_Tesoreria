@@ -123,10 +123,15 @@ function abrirNuevaFinanciacion() { abrirVentanaDePartidas('financiacion'); }
 function abrirNuevaPartida() { abrirVentanaDePartidas('partida'); }
 function abrirNuevaSubpartida() { abrirVentanaDePartidas('subpartida'); }
 
-function abrirVentanaDePartidas(pestaña) {
+/**
+ * vuelta: si se viene de la ventana de asientos (irANuevaPartida()),
+ * { lado: 'I'|'G', partida }: al crear, se vuelve a ella.
+ */
+function abrirVentanaDePartidas(pestaña, vuelta) {
   const ss = libro();
   const t = HtmlService.createTemplateFromFile('Partidas');
-  t.datos = JSON.stringify(datosDeVentanaDePartidas(leerPartidas(ss), hojasDeActividad(ss).map(actividadSimple), pestaña));
+  t.datos = JSON.stringify(datosDeVentanaDePartidas(leerPartidas(ss), hojasDeActividad(ss).map(actividadSimple),
+    typeof pestaña === 'string' ? pestaña : '', vuelta));
   SpreadsheetApp.getUi().showModalDialog(t.evaluate().setWidth(540).setHeight(590), 'Nueva actividad, partida o subpartida');
 }
 
@@ -137,7 +142,7 @@ function actividadSimple(a) {
 }
 
 /** Lo que necesita Partidas.html. Pura. */
-function datosDeVentanaDePartidas(partidas, actividades, pestaña) {
+function datosDeVentanaDePartidas(partidas, actividades, pestaña, vuelta) {
   const lista = xs => xs.map(x => ({ codigo: x.codigo, descripcion: x.descripcion, seccion: x.seccion }));
   const tipos = {};
   Object.keys(ACT.TIPOS).forEach(k => {
@@ -152,7 +157,8 @@ function datosDeVentanaDePartidas(partidas, actividades, pestaña) {
     libres: [1, 2, 3, 4].map(s => siguientePartidaLibre(partidas, s)),
     hojas: actividades.map(a => ({ nombre: a.nombre, tipo: a.tipo, ingresos: a.ingresos, gastos: a.gastos,
       subpartidas: a.subpartidas.map(s => s.codigo) })),
-    tipos: tipos, nueva: ACT.NUEVA, maxSubpartidas: ACT.FILAS_SUB
+    tipos: tipos, nueva: ACT.NUEVA, maxSubpartidas: ACT.FILAS_SUB,
+    vuelta: vuelta && (vuelta.lado === 'I' || vuelta.lado === 'G') ? { lado: vuelta.lado, partida: String(vuelta.partida || '') } : null
   };
 }
 
@@ -205,6 +211,7 @@ function crearHojaDeActividad(datos) {
     if (nuevaI) { añadirPartida(ss, ing, titulo); creadas.push(ing); }
     if (nuevaG) { añadirPartida(ss, gas, titulo); creadas.push(gas); }
     if (creadas.length) SpreadsheetApp.flush();
+    anotarEnBorrador(datos.vuelta, datos.vuelta && datos.vuelta.lado === 'I' ? ing : gas, '');
     insertarHojaDeActividad(ss, tipo, nombre, titulo, ing, gas, datos.subpartidas ? subpartidasPorDefecto(tipo, ing, gas) : [],
       creadas.length ? `Partidas nuevas: ${creadas.join(', ')}` : '');
     return { nombre: nombre, partidasNuevas: creadas,
@@ -294,6 +301,7 @@ function crearPartida(datos) {
     if (plan.errores.length) throw new Error(plan.errores.join(' '));
     const filas = plan.partidas.map(n => añadirPartida(ss, n.codigo, n.descripcion, n.importe));
     const codigos = plan.partidas.map(n => n.codigo).join(' y ');
+    if (datos.vuelta) anotarEnBorrador(datos.vuelta, (plan.partidas.find(n => n.codigo.charAt(0) === datos.vuelta.lado) || {}).codigo, '');
     if (plan.hoja) {
       SpreadsheetApp.flush();
       const H = plan.hoja;
@@ -341,7 +349,7 @@ function planDeSubpartida(datos, partidas, actividades, nombresDeHojas) {
   if (!descripcion) errores.push('Falta el nombre de la subpartida.');
   if (presupuesto !== presupuesto) errores.push('El presupuesto no es un número válido.');
   const codigo = partida + sufijo;
-  const res = { errores: errores, codigo: codigo, descripcion: descripcion, presupuesto: presupuesto, hoja: null, nueva: null };
+  const res = { errores: errores, partida: partida, codigo: codigo, descripcion: descripcion, presupuesto: presupuesto, hoja: null, nueva: null };
   if (!x) return res;
 
   const repetida = actividades.find(a => a.subpartidas.some(s => s.codigo === codigo));
@@ -374,6 +382,7 @@ function crearSubpartida(datos) {
     const plan = planDeSubpartida(datos, leerPartidas(ss), actividades.map(actividadSimple), ss.getSheets().map(h => h.getName()));
     if (plan.errores.length) throw new Error(plan.errores.join(' '));
     const fila = [plan.codigo, plan.descripcion, plan.presupuesto];
+    anotarEnBorrador(datos.vuelta, plan.partida, plan.codigo);
     let mensaje;
     if (plan.nueva) {
       const N = plan.nueva;

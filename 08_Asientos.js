@@ -65,11 +65,12 @@ function abrirTransferenciasPendientes() { abrirAsientos('pendientes'); }
 
 /**
  * Abre la ventana en una sección. Si hay una fila de Caja seleccionada y
- * está en la lista de esa sección, se abre directamente en ella.
+ * está en la lista de esa sección, se abre directamente en ella; `id`, si
+ * se da, manda sobre la selección.
  */
-function abrirAsientos(seccion) {
-  let inicial = '';
-  try {
+function abrirAsientos(seccion, id) {
+  let inicial = typeof id === 'string' ? id : '';
+  if (!inicial) try {
     const h = SpreadsheetApp.getActiveSheet();
     const fila = h.getActiveRange().getRow();
     if (h.getName() === HOJAS.CAJA && fila >= CAJA.PRIMERA_FILA) {
@@ -84,14 +85,99 @@ function abrirAsientos(seccion) {
     t.evaluate().setWidth(ASIENTOS.ANCHO).setHeight(ASIENTOS.ALTO), 'Tesorería · asientos');
 }
 
-/** Todo lo que la ventana necesita, de una vez. Solo datos simples (sin Date). */
-function datosDeAsientos() {
+/**
+ * Todo lo que la ventana necesita, de una vez. Solo datos simples (sin Date).
+ * Al abrirse, la ventana pasa su sección: si hay un asiento a medias de esa
+ * sección (ver BORRADOR), va en `borrador` y se quita de la caché.
+ */
+function datosDeAsientos(seccion) {
   const ss = libro();
   registrarPrograma(ss);
   const aj = leerAjustes(ss);
-  return contextoDeVentana(leerCaja(ss), leerPartidas(ss), listaDeSubpartidas(hojasDeActividad(ss)),
+  const ctx = contextoDeVentana(leerCaja(ss), leerPartidas(ss), listaDeSubpartidas(hojasDeActividad(ss)),
     aj, saldosIniciales(ss), new Date(),
     { facturas: !!config('CARPETA_FACTURAS'), bdSocios: !!config('ID_BD_SOCIOS') });
+  if (typeof seccion === 'string' && seccion) {
+    const b = leerBorrador();
+    if (b && b.seccion === seccion) { quitarBorrador(); ctx.borrador = b; }
+  }
+  return ctx;
+}
+
+
+// ==================================================================
+// ASIENTO A MEDIAS: IR A CREAR UNA PARTIDA Y VOLVER
+//
+// Los desplegables de partida y subpartida de la ventana ofrecen
+// «＋ Nueva partida…» / «＋ Nueva subpartida…». Solo puede haber una
+// ventana modal: abrir la de partidas cierra la de asientos. Por eso,
+// antes, la ventana manda lo que lleva escrito (el borrador) y se guarda
+// en la caché del usuario; al crear, se apunta ahí el código nuevo
+// (anotarEnBorrador()), y al volver, la ventana de asientos lo recupera
+// con el código ya elegido. Si crear una hoja hace que Sheets recargue la
+// página (conFormulasEnIngles(), CLAUDE.md §5) y la ventana de partidas
+// se pierde, el borrador sigue ahí: se recupera al abrir otra vez esa
+// sección. El archivo de una factura elegida no viaja (no cabe en la
+// caché): la ventana avisa de que hay que volver a elegirlo.
+// ==================================================================
+
+const BORRADOR = { PREFIJO: 'tesoreria.borrador.', SEGUNDOS: 6 * 3600, MAXIMO: 90000 };
+
+function claveDeBorrador() { return BORRADOR.PREFIJO + libro().getId(); }
+
+function leerBorrador() {
+  try {
+    const t = CacheService.getUserCache().get(claveDeBorrador());
+    return t ? JSON.parse(t) : null;
+  } catch (e) { return null; }
+}
+
+function guardarBorrador(b) {
+  const t = JSON.stringify(b);
+  if (t.length > BORRADOR.MAXIMO) throw new Error('Lo que llevas escrito es demasiado largo para guardarlo mientras creas la partida. Guarda antes el asiento.');
+  CacheService.getUserCache().put(claveDeBorrador(), t, BORRADOR.SEGUNDOS);
+}
+
+function quitarBorrador() {
+  try { CacheService.getUserCache().remove(claveDeBorrador()); } catch (e) { /* nada */ }
+}
+
+/**
+ * Lo llama Asientos.html al elegir «＋ Nueva partida…» o «＋ Nueva
+ * subpartida…». d: { pestana, lado: 'I'|'G', partida, borrador }.
+ */
+function irANuevaPartida(d) {
+  const b = Object.assign({}, d.borrador || {}, { nuevo: null });
+  if (ASIENTOS.SECCIONES.indexOf(b.seccion) < 0) throw new Error('No se sabe a qué parte de la ventana volver.');
+  guardarBorrador(b);
+  abrirVentanaDePartidas(d.pestana === 'subpartida' ? 'subpartida' : 'partida',
+    { lado: d.lado === 'I' ? 'I' : 'G', partida: String(d.partida || '') });
+}
+
+/** Lo llama Partidas.html al crear o al pulsar «Volver al asiento». */
+function volverAlAsiento() {
+  const b = leerBorrador();
+  abrirAsientos(b && ASIENTOS.SECCIONES.indexOf(b.seccion) >= 0 ? b.seccion : 'transferencia', b && b.sel ? String(b.sel) : '');
+}
+
+/**
+ * Apunta en el borrador la partida (y subpartida) recién creada, para que
+ * la ventana de asientos la elija al volver. Solo si es del lado del
+ * asiento (vuelta.lado): un gasto no puede llevar una partida de ingresos.
+ */
+function anotarEnBorrador(vuelta, partida, subpartida) {
+  if (!vuelta) return;
+  const b = leerBorrador();
+  if (!b) return;
+  b.nuevo = codigoDeVuelta(vuelta, partida, subpartida);
+  guardarBorrador(b);
+}
+
+/** { partida, subpartida } que se elige al volver, o null si no es del lado del asiento. Pura. */
+function codigoDeVuelta(vuelta, partida, subpartida) {
+  const p = String(partida || '');
+  if (!p || p.charAt(0) !== vuelta.lado) return null;
+  return { partida: p, subpartida: String(subpartida || '') };
 }
 
 /**

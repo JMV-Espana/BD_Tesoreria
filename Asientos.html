@@ -72,6 +72,7 @@
   .sugerencias div { padding: 6px 9px; cursor: pointer; }
   .sugerencias div.marcada, .sugerencias div:hover { background: #e9ecf7; }
   .sugerencias b { color: #3d55a8; font-weight: 500; }
+  .sugerencias div.nueva { color: #128a9b; font-weight: 500; border-top: 1px solid #e3e6f0; }
 
   .aviso { background: #FFF6E5; border-left: 4px solid #D9A441; padding: 8px 12px; margin: 0 0 12px; border-radius: 4px; }
   .error { background: #fdecee; border-left: 4px solid #b00020; padding: 8px 12px; margin: 0 0 12px; border-radius: 4px; }
@@ -240,7 +241,7 @@ function resultado(clase, titulo, lineas) {
 }
 function fallo(err) { ocupado = false; cargando(false); $('guardar').disabled = false; resultado('error', 'No se ha podido guardar', [err && err.message ? err.message : String(err)]); }
 
-function cargar(silencioso, despues) {
+function cargar(silencioso, despues, conBorrador) {
   if (!silencioso) cargando(true, 'Leyendo Caja…');
   google.script.run
     .withSuccessHandler(function (d) { D = d; cargando(false); pintarLateral(); if (despues) despues(); })
@@ -248,7 +249,61 @@ function cargar(silencioso, despues) {
       cargando(false);
       $('contenido').innerHTML = '<div class="error">No se ha podido leer la hoja: ' + esc(err.message || err) + '</div>';
     })
-    .datosDeAsientos();
+    .datosDeAsientos(conBorrador ? S : '');
+}
+
+/* ---------------------------------------------------------------
+   IR A CREAR UNA PARTIDA O SUBPARTIDA Y VOLVER (08_Asientos.js, BORRADOR)
+   --------------------------------------------------------------- */
+
+/* Lo que hay escrito en la parte principal, para recuperarlo al volver. */
+function borradorActual() {
+  var b = { seccion: S, sel: sel, tipoEfectivo: tipoEfectivo, cuotas: cuotas, valores: {}, radios: {},
+            partida: partidaDe('f_partida'), archivo: !!archivo };
+  document.querySelectorAll('#contenido input, #contenido select, #contenido textarea').forEach(function (e) {
+    if (e.type === 'file') return;
+    if (e.type === 'radio') { if (e.checked && e.name !== 'te') b.radios[e.name] = e.value; return; }
+    if (!e.id) return;
+    b.valores[e.id] = e.type === 'checkbox' ? e.checked : e.value;
+  });
+  return b;
+}
+function irANueva(pestana) {
+  if (archivo && !confirm('Mientras creas la ' + pestana + ', se guarda todo lo que has escrito menos el archivo de la factura: '
+    + 'al volver tendrás que elegirlo otra vez. ¿Seguir?')) return;
+  var p = $('f_partida');
+  cargando(true, 'Abriendo la ventana de partidas…');
+  google.script.run
+    .withFailureHandler(function (err) { cargando(false); resultado('error', 'No se ha podido abrir la ventana de partidas', [err.message || String(err)]); })
+    .irANuevaPartida({ pestana: pestana, lado: p ? (p.dataset.lado || 'G') : 'G', partida: partidaDe('f_partida'), borrador: borradorActual() });
+}
+/* Se llama con la parte principal ya pintada en la sección del borrador. */
+function aplicarBorrador(b) {
+  Object.keys(b.radios || {}).forEach(function (n) {
+    var r = document.querySelector('input[name="' + n + '"][value="' + b.radios[n] + '"]');
+    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change')); }
+  });
+  Object.keys(b.valores || {}).forEach(function (id) {
+    if (id === 'f_partida' || id === 'f_subpartida') return;
+    var e = $(id);
+    if (!e) return;
+    if (e.type === 'checkbox') e.checked = !!b.valores[id]; else e.value = b.valores[id];
+  });
+  var nuevo = b.nuevo || {};
+  var p = nuevo.partida || b.partida || '';
+  if ($('f_partida')) {
+    $('f_partida').dataset.valor = p;
+    $('f_partida').value = p ? partidaTexto(p) : (b.valores.f_partida || '');
+    rellenarSubpartidas('f_subpartida', p, nuevo.subpartida || (nuevo.partida && nuevo.partida !== b.partida ? '' : b.valores.f_subpartida || ''));
+  }
+  if (S === 'transferencia' && $('f_asunto')) vistaAsunto();
+  if ($('f_cif')) comprobarCif();
+  marcarCambios();
+  var lineas = [];
+  if (nuevo.subpartida) lineas.push('Subpartida elegida: ' + nuevo.subpartida + '.');
+  else if (nuevo.partida) lineas.push('Partida elegida: ' + partidaTexto(nuevo.partida) + '.');
+  if (b.archivo) lineas.push('Vuelve a elegir el archivo de la factura: no se guarda mientras se crea la partida.');
+  resultado(b.archivo ? 'aviso' : 'ok', 'Has vuelto al asiento que estabas apuntando', lineas);
 }
 
 /* ---------------------------------------------------------------
@@ -343,13 +398,18 @@ function combo(id, placeholder) {
 function val(id) { var e = $(id); return e ? String(e.value).trim() : ''; }
 
 /* Desplegable de partidas que busca por código y por nombre. El código
-   elegido queda en dataset.valor; en el campo se ve «G21 · Nombre». */
+   elegido queda en dataset.valor; en el campo se ve «G21 · Nombre». La
+   última opción, siempre, es «＋ Nueva partida…»: lleva a la ventana de
+   partidas y vuelve aquí (irANueva()). */
+var NUEVA = '+nueva';
 function montarComboPartida(id, lado, inicial, alCambiar) {
-  var input = $(id), caja = $(id + '_sug'), marcada = -1, vistas = [];
+  var input = $(id), caja = $(id + '_sug'), marcada = -1, vistas = [], reales = 0;
   var base = lado.charAt(0) === 'I' ? D.partidas.ingresos : D.partidas.gastos;
   var opciones = base.map(function (p) { return { codigo: p.codigo, texto: partidaTexto(p.codigo) }; });
   if (/\+EA$/.test(lado)) opciones.push({ codigo: D.ejercicioAnterior, texto: D.ejercicioAnterior + ' (ya estaba en el saldo inicial)' });
+  input.dataset.lado = lado.charAt(0);
   function poner(codigo) {
+    if (codigo === NUEVA) { caja.hidden = true; irANueva('partida'); return; }
     input.dataset.valor = codigo || '';
     input.value = codigo ? partidaTexto(codigo) : '';
     caja.hidden = true;
@@ -358,12 +418,14 @@ function montarComboPartida(id, lado, inicial, alCambiar) {
   function pintar() {
     var q = norm(input.value).split(/\s+/).filter(Boolean);
     vistas = opciones.filter(function (o) { var t = norm(o.texto); return q.every(function (p) { return t.indexOf(p) >= 0; }); });
-    if (!vistas.length) { caja.innerHTML = '<div style="color:#889;cursor:default">Ninguna partida con eso. Si falta, añádela en la hoja Presupuesto.</div>'; caja.hidden = false; return; }
+    reales = vistas.length;
+    vistas.push({ codigo: NUEVA, texto: '＋ Nueva ' + (lado.charAt(0) === 'I' ? 'partida de ingresos' : 'partida de gastos') + '…' });
     marcada = Math.min(Math.max(marcada, 0), vistas.length - 1);
-    caja.innerHTML = vistas.map(function (o, i) {
+    caja.innerHTML = (reales ? '' : '<div style="color:#889;cursor:default">Ninguna partida con eso.</div>') + vistas.map(function (o, i) {
       var t = esc(o.texto), k = t.indexOf(esc(D.separador));
-      return '<div data-i="' + i + '"' + (i === marcada ? ' class="marcada"' : '') + '>'
-        + (k > 0 ? '<b>' + t.slice(0, k) + '</b>' + t.slice(k) : '<b>' + t + '</b>') + '</div>';
+      var cls = (i === marcada ? 'marcada' : '') + (o.codigo === NUEVA ? ' nueva' : '');
+      return '<div data-i="' + i + '"' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>'
+        + (o.codigo === NUEVA ? t : k > 0 ? '<b>' + t.slice(0, k) + '</b>' + t.slice(k) : '<b>' + t + '</b>') + '</div>';
     }).join('');
     caja.hidden = false;
     caja.querySelectorAll('div[data-i]').forEach(function (d) {
@@ -385,18 +447,22 @@ function montarComboPartida(id, lado, inicial, alCambiar) {
     var escrito = compactar(input.value);
     var exacta = opciones.find(function (o) { return compactar(o.codigo) === escrito; });
     if (exacta) poner(exacta.codigo);
-    else if (vistas.length === 1 && input.value) poner(vistas[0].codigo);
+    else if (reales === 1 && input.value) poner(vistas[0].codigo);
   });
   if (inicial) { input.dataset.valor = inicial; input.value = partidaTexto(inicial); } else input.dataset.valor = '';
   return { poner: poner };
 }
 function partidaDe(id) { var e = $(id); return e ? (e.dataset.valor || '') : ''; }
 
+/* La última opción, «＋ Nueva subpartida…», lleva a la ventana de
+   partidas (irANueva()) y deja el desplegable como estaba. Solo con una
+   partida de verdad elegida (no «Ejercicio anterior»). */
 function rellenarSubpartidas(id, partida, actual) {
   var s = $(id);
   if (!s) return;
   var subs = partida ? D.subpartidas.filter(function (x) { return x.codigo.indexOf(partida) === 0; }) : [];
-  s.innerHTML = '<option value="">' + (subs.length ? '(sin subpartida)' : '(esta partida no tiene subpartidas)') + '</option>'
+  var crear = !!partida && partida !== D.ejercicioAnterior;
+  s.innerHTML = '<option value="">' + (subs.length ? '(sin subpartida)' : partida ? '(esta partida no tiene subpartidas)' : '(elige antes la partida)') + '</option>'
     + subs.map(function (x) {
       return '<option value="' + esc(x.codigo) + '"' + (x.codigo === actual ? ' selected' : '') + '>'
         + esc(x.codigo + (x.descripcion ? D.separador + x.descripcion : '')) + '</option>';
@@ -404,7 +470,15 @@ function rellenarSubpartidas(id, partida, actual) {
   if (actual && !subs.some(function (x) { return x.codigo === actual; })) {
     s.insertAdjacentHTML('beforeend', '<option value="' + esc(actual) + '" selected>' + esc(actual) + ' (no es de esta partida)</option>');
   }
-  s.disabled = !subs.length && !actual;
+  if (crear) s.insertAdjacentHTML('beforeend', '<option value="' + NUEVA + '">＋ Nueva subpartida de ' + esc(partida) + '…</option>');
+  s.disabled = !subs.length && !actual && !crear;
+  s.dataset.antes = s.value;
+  /* onchange, no addEventListener: se registra antes que marcarCambios()
+     y deja el valor como estaba antes de que lo vea. */
+  s.onchange = function () {
+    if (s.value === NUEVA) { s.value = s.dataset.antes || ''; irANueva('subpartida'); return; }
+    s.dataset.antes = s.value;
+  };
 }
 
 /* Un gasto sin factura de verdad puede marcarse como que no la necesita
@@ -1009,11 +1083,15 @@ document.querySelectorAll('#secciones button').forEach(function (b) {
 });
 
 cargar(false, function () {
-  if (INICIAL && LISTAS[S] && D.asientos.some(function (a) { return a.id === INICIAL && enLista(S, a); })) sel = INICIAL;
+  var b = D.borrador;
+  if (b && LISTAS[S] && D.asientos.some(function (a) { return a.id === b.sel; })) sel = b.sel;
+  else if (INICIAL && LISTAS[S] && D.asientos.some(function (a) { return a.id === INICIAL && enLista(S, a); })) sel = INICIAL;
   else if (LISTAS[S]) { var xs = listaDe(S); sel = xs.length ? xs[0].id : ''; }
+  if (b) { tipoEfectivo = b.tipoEfectivo || tipoEfectivo; cuotas = b.cuotas || []; }
   pintarLateral();
   pintarPrincipal();
-});
+  if (b) aplicarBorrador(b);
+}, true);
 </script>
 </body>
 </html>

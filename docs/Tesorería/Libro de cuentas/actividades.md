@@ -43,6 +43,26 @@ Se pueden añadir partidas **en cualquier momento**, también a mitad de curso
 La partida se añade al final de su lado de la tabla del Presupuesto y aparece
 sola en los desplegables de Caja, en las ventanas y en Cuentas.
 
+!!! success "Desde el asiento que estás apuntando"
+
+    No hace falta salir a crearla antes. En las ventanas de asientos (gasto
+    por transferencia, efectivo, completar movimientos…), la lista de
+    partidas acaba siempre con **＋ Nueva partida…**, y la de subpartidas con
+    **＋ Nueva subpartida…**:
+
+    [![Buscador de partidas sin resultados para seguro, con la opción Nueva partida de gastos](../../assets/img/actividades/07.png)](../../assets/img/actividades/07.png)
+
+    Se abre esta misma ventana y, al crear la partida (o al pulsar **Volver al
+    asiento**), vuelves al asiento con todo lo que llevabas escrito y lo nuevo
+    ya elegido:
+
+    [![Ventana de asientos recuperada, con la subpartida G23S elegida](../../assets/img/actividades/08.png)](../../assets/img/actividades/08.png)
+
+    Lo único que no se guarda por el camino es el archivo de la factura, si ya
+    lo habías elegido: la ventana te avisa para que lo elijas otra vez. Si al
+    crear una hoja nueva la ventana desaparece (Sheets recarga la página), no
+    se pierde nada: abre otra vez la misma opción y lo recuperarás.
+
 !!! info "Si es de Actividades o de Financiación"
 
     En esas dos secciones, la ventana ofrece también **crear su hoja** de

@@ -56,6 +56,13 @@ convivencia: alojamiento, manutención, transporte o material), y escribe una
 **descripción** corta de qué es el gasto. La descripción es lo que sale en los
 informes, así que mejor «Autobús de vuelta de la convivencia» que «Pago».
 
+!!! info "Si la partida o la subpartida no existe todavía"
+
+    Elige **＋ Nueva partida…** al final de la lista de partidas, o **＋ Nueva
+    subpartida…** al final de la de subpartidas. Te lleva a la ventana para
+    [crearla](actividades.md#anadir-una-partida) y, al crearla, vuelves aquí
+    con todo lo que habías escrito y la partida nueva ya elegida.
+
 [![Partida, subpartida, descripción, asunto y factura rellenos](../../assets/img/pagar-transferencia/04.png)](../../assets/img/pagar-transferencia/04.png)
 
 ### 4. El asunto y la factura

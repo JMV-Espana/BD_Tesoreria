@@ -33,9 +33,11 @@
   #estado { margin-top: 10px; }
   .error { background: #FDECEA; border-left: 4px solid #D93025; padding: 8px 10px; }
   .ok { background: #FFF6E5; border-left: 4px solid #D9A441; padding: 8px 10px; }
+  .vuelta { background: #e9f6f8; border-left: 4px solid #18A2B5; padding: 7px 10px; margin: 8px 0 4px; font-size: 13px; }
 </style>
 </head>
 <body data-datos="<?= datos ?>">
+  <div class="vuelta" id="vuelta" hidden>Al crearla volverás al asiento que estabas apuntando, con lo que llevabas escrito y esta partida ya elegida.</div>
   <div class="pestanas">
     <button data-p="actividad">Actividad</button>
     <button data-p="financiacion">Financiación</button>
@@ -123,7 +125,7 @@
   </div>
 
   <div class="pie">
-    <button class="cancelar" onclick="google.script.host.close()">Cancelar</button>
+    <button class="cancelar" id="cancelar">Cancelar</button>
     <button id="crear">Crear</button>
   </div>
   <div id="estado"></div>
@@ -339,19 +341,33 @@ function datosDelFormulario() {
     partida: $('s_partida').value, sufijo: $('s_sufijo').value, descripcion: $('s_nombre').value,
     presupuesto: $('s_presupuesto').value } };
 }
+function volver() {
+  estado('ok', 'Volviendo al asiento…');
+  google.script.run.withFailureHandler(function (err) { estado('error', err.message || String(err)); }).volverAlAsiento();
+}
+$('cancelar').addEventListener('click', function () { if (D.vuelta) volver(); else google.script.host.close(); });
 $('crear').addEventListener('click', function () {
   var f = datosDelFormulario();
+  f.datos.vuelta = D.vuelta;
   var b = $('crear');
   b.disabled = true;
   estado('ok', 'Creando…');
   google.script.run
     .withSuccessHandler(function (r) {
-      if (r && r.aviso) { b.disabled = false; estado('ok', 'Hoja «' + r.nombre + '» creada. ' + r.aviso); }
+      if (D.vuelta) volver();
+      else if (r && r.aviso) { b.disabled = false; estado('ok', 'Hoja «' + r.nombre + '» creada. ' + r.aviso); }
       else google.script.host.close();
     })
     .withFailureHandler(function (err) { b.disabled = false; estado('error', err.message || String(err)); })[f.funcion](f.datos);
 });
 
+if (D.vuelta) {
+  $('vuelta').hidden = false;
+  texto($('cancelar'), 'Volver al asiento');
+  document.querySelector('input[name=p_lado][value=' + (D.vuelta.lado === 'I' ? 'ingresos' : 'gastos') + ']').checked = true;
+  ladoTocado = true;
+  if (D.vuelta.partida && todasLasPartidas().some(function (p) { return p.codigo === D.vuelta.partida; })) $('s_partida').value = D.vuelta.partida;
+}
 mostrar(pestana);
 </script>
 </body>

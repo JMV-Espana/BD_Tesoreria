@@ -525,6 +525,18 @@ const archivoDePrueba = nombre => {
 };
 
 const INFORME = informe();
+// La ventana de asientos al volver de crear una subpartida (BORRADOR en
+// 08_Asientos.js): lo escrito, recuperado, y G23S ya elegida.
+const asientosAlVolver = () => ventana('Asientos', { seccion: 'transferencia', inicial: '' }, {
+  datosDeAsientos: Object.assign(json(VENTANA), {
+    subpartidas: VENTANA.subpartidas.concat([{ codigo: 'G23S', descripcion: 'Seguro de la actividad', actividad: ACTIVIDAD.titulo }]),
+    borrador: { seccion: 'transferencia', sel: '', tipoEfectivo: 'cuotas', cuotas: [], partida: 'G23', archivo: false, radios: {},
+      valores: { f_fecha: '2026-11-25', f_importe: '40,00', f_proveedor: 'Seguros del Valle SA', f_cif: NUEVA_TRANSFERENCIA.cif,
+        f_iban: IBAN_AUTOBUS, f_titular: '', f_partida: 'G23 · Convivencia de otoño', f_subpartida: '',
+        f_descripcion: 'Seguro de la convivencia de otoño', f_asunto: '' },
+      nuevo: { partida: 'G23', subpartida: 'G23S' } } })
+}, ASIENTOS_MARCO);
+
 // La ventana de partidas, con la convivencia ya creada.
 const ventanaDePartidas = pestaña => ventana('Partidas',
   { datos: JSON.stringify(G.datosDeVentanaDePartidas(PARTIDAS, [ACTIVIDAD], pestaña)) }, {},
@@ -700,6 +712,10 @@ const CAPTURAS = [
   { archivo: 'actividades/06.png', url: () => ventanaDePartidas('subpartida'),
     pasos: async f => { await f.select('#s_partida', 'G23'); await escribir(f, '#s_nombre', 'Seguro de la actividad');
       await escribir(f, '#s_presupuesto', '40,00'); }, recorte: 'modal' },
+  { archivo: 'actividades/07.png', url: () => asientos('transferencia'),
+    pasos: async f => { await escribir(f, '#f_importe', '40,00'); await escribir(f, '#f_descripcion', 'Seguro de la convivencia de otoño');
+      await f.click('#f_partida'); await f.type('#f_partida', 'seguro', { delay: 5 }); await espera(150); }, recorte: 'modal' },
+  { archivo: 'actividades/08.png', url: asientosAlVolver, recorte: 'modal' },
   { archivo: 'actividades/02.png', url: () => hoja(vistaActividad()), recorte: ['#pantalla'] },
   { archivo: 'actividades/03.png', url: () => hoja(vistaPresupuesto(false)), recorte: ['#pantalla'] },
   { archivo: 'actividades/04.png', url: () => hoja(vistaPresupuesto(true)), recorte: ['#pantalla'] },

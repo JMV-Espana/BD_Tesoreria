@@ -138,6 +138,13 @@ nueva, va al final de `CAJA.COLUMNAS` y se crea con «Reparar».
   tienen que seguir en la lista: si no, la celda con «G21» sería no válida
   (Sheets no deja que una opción muestre una cosa y guarde otra). Lo eligió
   tesorería frente a guardar el nombre en la celda.
+- **Crear una partida desde un asiento**: los desplegables de partida y
+  subpartida de la ventana de asientos acaban en «＋ Nueva partida…» /
+  «＋ Nueva subpartida…», que llevan a `Partidas.html` y vuelven. Solo cabe
+  una ventana modal, así que lo escrito viaja como **borrador** en la caché
+  del usuario (`irANuevaPartida()`, `anotarEnBorrador()`, `volverAlAsiento()`;
+  `datosDeAsientos(seccion)` lo devuelve una vez, al abrirse). Sobrevive a la
+  recarga de Sheets al crear una hoja. El archivo de la factura no viaja.
 - **La ventana de asientos solo escribe valores** y hace una llamada al
   abrirse (como BD Socios §3.10). Todo lo que guarda pasa por el lock del
   script (`conLockDeCaja()`) y, al cambiar un asiento existente, comprueba

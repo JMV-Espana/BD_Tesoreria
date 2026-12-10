@@ -463,6 +463,12 @@ function pruebasTesoreria() {
   const dv = datosDeVentanaDePartidas(presu, hojasAct, 'subpartida');
   caso('Ventana de partidas: pestaña, números libres y subpartidas usadas', [dv.pestaña, dv.libres, dv.hojas[0].subpartidas,
     datosDeVentanaDePartidas(presu, [], 'otra').pestaña], ['subpartida', [5, 4, 2, 2], ['G23A', 'G23T'], 'actividad']);
+  caso('Ventana de partidas: desde un asiento, con su lado', [dv.vuelta, datosDeVentanaDePartidas(presu, [], 'partida', { lado: 'G', partida: 'G23' }).vuelta,
+    datosDeVentanaDePartidas(presu, [], 'partida', { lado: 'X' }).vuelta], [null, { lado: 'G', partida: 'G23' }, null]);
+  caso('Volver al asiento: solo lo del lado del asiento', [codigoDeVuelta({ lado: 'G' }, 'G24', ''), codigoDeVuelta({ lado: 'G' }, 'G23', 'G23S'),
+    codigoDeVuelta({ lado: 'I' }, 'G24', ''), codigoDeVuelta({ lado: 'I' }, '', '')],
+    [{ partida: 'G24', subpartida: '' }, { partida: 'G23', subpartida: 'G23S' }, null, null]);
+  caso('Subpartida: el plan dice su partida', planDeSubpartida({ partida: 'G23', sufijo: 'S', descripcion: 'Seguros' }, presu, hojasAct, []).partida, 'G23');
   caso('Tipo de hoja por su metadato', [tipoDeActividad('1'), tipoDeActividad('financiacion'), tipoDeActividad('')],
     ['actividad', 'financiacion', 'actividad']);
   caso('Saldos a una fecha', saldosALaFecha(mov, { banco: 1000, efectivo: 10 }, D(31, 8, 2027)), { banco: 1035, efectivo: 10 });

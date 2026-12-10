@@ -38,7 +38,10 @@ se pagó. Eso no se puede cambiar: es lo que pasó en el banco.
 1. **Partida**: escribe parte del nombre o el código y elige de la lista. Por
    ejemplo, la compra de comida para la convivencia: «conviv» → **G23 ·
    Convivencia de otoño**.
-2. **Subpartida**, si la partida tiene: aquí, **G23M · Manutención**.
+2. **Subpartida**, si la partida tiene: aquí, **G23M · Manutención**. Si
+   la partida o la subpartida que buscas no existe, elige **＋ Nueva
+   partida…** o **＋ Nueva subpartida…** al final de la lista: la creas y
+   vuelves aquí con ella ya elegida.
 3. **Descripción**: qué se compró, en pocas palabras («Comida de la
    convivencia»). Es lo que sale en los informes; el texto del banco no sale
    nunca, porque puede llevar datos personales.
