@@ -131,7 +131,7 @@
     <div id="saldos">Cargando saldos…</div>
     <nav id="secciones">
       <button data-s="traspaso" class="destacada">⇄ Traspaso banco ↔ efectivo</button>
-      <div class="grupo">Gastos del banco</div>
+      <div class="grupo">Banco</div>
       <button data-s="transferencia">＋ Nuevo gasto por transferencia</button>
       <button data-s="pendientes">Transferencias pendientes <span class="n" id="n_pendientes"></span></button>
       <button data-s="completar">Movimientos por completar <span class="n" id="n_completar"></span></button>
@@ -184,7 +184,7 @@ var TITULOS = {
   traspaso: ['Traspaso entre banco y efectivo', 'Ingresar en el banco el efectivo, o sacar dinero del cajero. Apúntalo ANTES de ingresarlo.'],
   transferencia: ['Nuevo gasto por transferencia', 'Apúntalo aquí antes de ordenarlo en la app del banco.'],
   pendientes: ['Transferencias pendientes', 'Apuntadas pero que todavía no han salido del banco.'],
-  completar: ['Movimientos del banco por completar', 'Gastos que han llegado con el extracto y no tienen partida: sobre todo, pagos con tarjeta.'],
+  completar: ['Movimientos del banco por completar', 'Lo que ha llegado con el extracto y no tiene partida: sobre todo, pagos con tarjeta e ingresos que no son cuotas.'],
   facturas: ['Facturas que faltan', 'Gastos sin factura adjunta. Si alguno no la necesita (un movimiento entre cuentas de JMV, una devolución), márcalo aquí.'],
   efectivo: ['Ingreso o gasto en efectivo', 'Lo que entra o sale de la caja de efectivo.']
 };
@@ -635,7 +635,7 @@ function pintarPrincipal() {
   if (!sel || !D.asientos.some(function (a) { return a.id === sel; })) {
     $('guardar').hidden = true;
     c.innerHTML = '<div id="vacio">' + (xs.length ? 'Elige un asiento de la lista de la izquierda.'
-      : ({ pendientes: 'No hay transferencias pendientes.', completar: 'Todos los gastos del banco tienen partida. ✓',
+      : ({ pendientes: 'No hay transferencias pendientes.', completar: 'Todos los movimientos del banco tienen partida. ✓',
            facturas: 'No falta ninguna factura. ✓' })[S]) + '</div>';
     return;
   }
@@ -790,7 +790,9 @@ function pintarAsiento(c, a) {
       + campo('f_asunto', 'Asunto (después de ' + esc(a.id) + ')', entrada('f_asunto', sinId(a.asunto, a.id)), { ancho: true })
       + '</div></fieldset>';
   }
-  var factura = a.metodo === 'Cargo bancario' ? '' : zonaFactura(a);
+  /* Un ingreso no lleva factura ni proveedor (salvo que ya tuviera uno escrito). */
+  var ingreso = a.cantidad > 0;
+  var factura = a.metodo === 'Cargo bancario' || ingreso ? '' : zonaFactura(a);
   var arriba = S === 'facturas' ? factura : (a.faltaFactura ? '<div class="aviso">Este gasto no tiene factura: súbela abajo o, si no la necesita, márcalo allí.</div>' : '');
   c.innerHTML = '<div id="resultado" hidden></div>' + arriba + pend + banco
     + '<fieldset><legend>Imputación</legend><div class="rejilla">'
@@ -798,7 +800,7 @@ function pintarAsiento(c, a) {
     + campo('f_subpartida', 'Subpartida', '<select id="f_subpartida"></select>')
     + campo('f_descripcion', 'Descripción', entrada('f_descripcion', a.descripcion, 'placeholder="Qué es: material para…"'), { ancho: true, nota: 'Es lo que sale en los informes (nunca el concepto del banco).' })
     + '</div></fieldset>'
-    + '<fieldset><legend>Proveedor</legend><div class="rejilla">' + camposProveedor(a, a.pendiente) + '</div></fieldset>'
+    + (ingreso && !a.proveedor && !a.cif ? '' : '<fieldset><legend>Proveedor</legend><div class="rejilla">' + camposProveedor(a, a.pendiente) + '</div></fieldset>')
     + (S === 'facturas' ? '' : factura)
     + (a.pendiente ? '<div style="margin-top:4px"><button id="anular" class="peligro">Anular esta transferencia (no se va a hacer)</button></div>' : '');
   $('guardar').textContent = 'Guardar';
@@ -817,8 +819,9 @@ function cambiosDe(a) {
   if (!a || !$('f_descripcion')) return {};
   var actual = {
     partida: partidaDe('f_partida') || (val('f_partida') ? val('f_partida') : ''),
-    subpartida: val('f_subpartida'), descripcion: val('f_descripcion'), proveedor: val('f_proveedor'), cif: val('f_cif')
+    subpartida: val('f_subpartida'), descripcion: val('f_descripcion')
   };
+  if ($('f_proveedor')) { actual.proveedor = val('f_proveedor'); actual.cif = val('f_cif'); }
   if (valSinFactura() !== null) actual.sinFactura = valSinFactura();
   if (a.pendiente) {
     actual.fecha = val('f_fecha'); actual.importe = val('f_importe');

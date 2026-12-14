@@ -285,6 +285,54 @@ function pruebasTesoreria() {
   caso('Socio: Daniel no es Daniela', identificarSocio(T + 'X Y, Concepto Daniel Gomez Ruiz', 20,
     { curso: '2026-2027', titular: '', candidatos: [cand(1, 'Daniela', 'Gómez Ruiz', 'F', [], '10-15', 20)] }).ids, []);
 
+  // --- ¿Es de verdad una cuota? (importe, lo que debe, la palabra «cuota») ---
+  // Con nombres inventados. Lo que debe cada uno sale de BD Socios (sin
+  // los pagos que vienen de Caja) y de lo que Caja ya le asigna.
+  const ctxDeuda = () => {
+    const c = { curso: '2026-2027', titular: '', tramos: { '10-15': 'I11', '16-30': 'I12' }, candidatos: [
+      cand(1, 'Lucía', 'Gómez Ruiz', 'FAM-1', ['Ana Ruiz Gil'], '10-15', 20),
+      cand(2, 'Pablo', 'Gómez Ruiz', 'FAM-1', ['Ana Ruiz Gil'], '16-30', 30),
+      cand(7, 'Sofía', 'Navarro Gil', 'FAM-5', ['Marta Gil Prieto'], '16-30', 30),
+      cand(8, 'Andrés', 'Molina Yáñez', '', [], '16-30', null),
+      Object.assign(cand(9, 'Clara Inés', 'Ortega Luna', 'FAM-6', [], '16-30', 30), { exenta: true })] };
+    anotarDeudas(c.candidatos, [
+      { ID_INSCRIPCION: 'JMV-000007@2026-2027', Importe: 30, Referencia: '' },                  // pagada en BD Socios
+      { ID_INSCRIPCION: 'JMV-000002@2026-2027', Importe: 30, Referencia: 'TES-20261001-01' },   // de Caja: no cuenta aquí
+      { ID_INSCRIPCION: 'JMV-000001@2026-2027', Importe: '', Referencia: '' }                   // de Tally, sin conciliar
+    ], [filaCaja({ id: '20261001-01', cantidad: 10, idSocio: 'JMV-000002', metodo: 'Transferencia' })], '2026-2027');
+    return c;
+  };
+  caso('Cuota: lo que debe cada uno', ctxDeuda().candidatos.map(c => c.debe), [20, 20, 0, null, 0]);
+  const movCuota = (concepto, importe, c) => identificarMovimiento({ concepto: T + 'Ana Ruiz Gil, Concepto ' + concepto, importe: importe }, c);
+  const tipo = r => r.ids.length ? r.ids.join(',') : (r.sospecha ? r.sospecha.tipo : '');
+  caso('Cuota: nombre, «cuota» e importe que debe', tipo(movCuota('Cuota Lucia Gomez', 20, ctxDeuda())), 'JMV-000001');
+  caso('Cuota: un pago parcial también lo es', tipo(movCuota('Cuota Lucia Gomez', 10, ctxDeuda())), 'JMV-000001');
+  caso('Cuota: más de lo que debe, no', tipo(movCuota('Cuota Lucia Gomez', 50, ctxDeuda())), 'importe');
+  caso('Cuota: debe lo que queda tras Caja', tipo(movCuota('Cuota Pablo Gomez', 30, ctxDeuda())), 'importe');
+  caso('Cuota: ya pagada, no', tipo(movCuota('Cuota Sofia Navarro', 30, ctxDeuda())), 'pagada');
+  caso('Cuota: exenta, no', tipo(movCuota('Cuota Clara Ines Ortega', 30, ctxDeuda())), 'pagada');
+  caso('Cuota: sin la palabra «cuota», a confirmar', tipo(movCuota('Lucia Gomez', 20, ctxDeuda())), 'sinCuota');
+  caso('Cuota: «cuota» pegada vale', tipo(movCuota('Gomez_ruiz.lucia.cuota26', 20, ctxDeuda())), 'JMV-000001');
+  caso('Cuota: el número de socio sin «cuota», a confirmar', tipo(movCuota('Jmv000001 Lucia', 20, ctxDeuda())), 'sinCuota');
+  caso('Cuota: sin importe de cuota no se mira el importe', tipo(identificarMovimiento(
+    { concepto: 'Transferencia De Andres Molina Yañez, Concepto Cuota', importe: 75 }, ctxDeuda())), 'JMV-000008');
+  caso('Cuota: catequista que ingresa lo de una actividad', (() => {
+    const r = identificarMovimiento({ concepto: 'Transferencia De Andres Molina Yañez, Concepto Rifa navidad', importe: 140 }, ctxDeuda());
+    return [r.ids, r.sospecha.tipo, r.sospecha.ids, r.nota.indexOf('Sin asignar') === 0];
+  })(), [[], 'sinCuota', ['JMV-000008'], true]);
+  caso('Cuota: lo asignado se descuenta para el siguiente', (() => {
+    const c = ctxDeuda();
+    return [tipo(movCuota('Cuota Lucia Gomez', 20, c)), tipo(movCuota('Cuota Lucia Gomez', 20, c))];
+  })(), ['JMV-000001', 'pagada']);
+  caso('Cuota: sospechoso lleva partida por si se confirma', movCuota('Lucia Gomez', 20, ctxDeuda()).sospecha.partida, 'I11');
+  caso('Cuota: tras importar, sin partida (ingresos también; sin los sospechosos)', movimientosSinPartida([
+    filaCaja({ id: 'A', cantidad: -12, metodo: 'Tarjeta', huella: 'h' }),
+    filaCaja({ id: 'B', cantidad: 140, metodo: 'Transferencia', huella: 'h' }),
+    filaCaja({ id: 'C', cantidad: 20, metodo: 'Transferencia', huella: 'h' }),
+    filaCaja({ id: 'D', cantidad: 20, metodo: 'Transferencia', partida: 'I11', idSocio: 'JMV-000001', huella: 'h' }),
+    filaCaja({ id: 'E', cantidad: 5, metodo: CAJA.EFECTIVO })
+  ], ['C'], ['B']).map(x => x.id + (x.nuevo ? '*' : '')), ['A', 'B*']);
+
   // --- Traspasos entre banco y efectivo ---
   const ingresoCentro = { fecha: D(7, 10, 2026), importe: 50, saldo: 600,
     concepto: 'Ingreso Anonimo En Cajero 0049 El 07/10/2026. Concepto: Navarro Sofia Cuota26. Ordenante: Juventudes Marianas Vicencianas Espa�a.' };
@@ -575,9 +623,11 @@ function pruebasTesoreria() {
     filaCaja({ cantidad: -50, metodo: 'Retirada en cajero', partida: CAJA.TRASPASO }),
     filaCaja({ cantidad: -80, metodo: 'Transferencia', partida: 'G12', pendiente: true }),
     filaCaja({ cantidad: -5, metodo: CAJA.EFECTIVO, partida: 'G12' }),
-    filaCaja({ cantidad: 20, metodo: 'Transferencia' })
+    filaCaja({ cantidad: 20, metodo: 'Transferencia' }),
+    filaCaja({ cantidad: 20, metodo: 'Transferencia', partida: 'I11' }),
+    filaCaja({ cantidad: 20, metodo: 'Transferencia', idSocio: 'JMV-000001' })
   ].map(f => { const c = clasificarAsiento(f); return [c.completar, c.factura, c.pendiente].map(Number).join(''); }),
-    ['110', '010', '000', '100', '000', '011', '010', '000']);
+    ['110', '010', '000', '100', '000', '011', '010', '100', '000', '000']);
   const ctxV = ctxDeValidacion(conPendientes, { ingresos: [{ codigo: 'I11', descripcion: 'Cuotas' }],
     gastos: [{ codigo: 'G21', descripcion: 'Actividades' }, { codigo: 'G12', descripcion: 'Material' }] },
     [{ codigo: 'G21T', descripcion: 'Transporte', actividad: 'Convivencia' }],

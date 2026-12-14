@@ -15,6 +15,21 @@
   .error { background: #FDECEA; border-left: 4px solid #D93025; padding: 8px 10px; }
   .ok { background: #FFF6E5; border-left: 4px solid #D9A441; padding: 8px 10px; }
   .pie { margin-top: 14px; text-align: right; }
+  .info { background: #EEF5FB; border-left: 4px solid #18A2B5; padding: 8px 10px; }
+  h3 { font-size: 15px; margin: 18px 0 4px; }
+  .explica { color: #555; font-size: 13px; margin: 0 0 8px; }
+  .mov { border: 1px solid #DDD; border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+  .mov .cab { display: flex; justify-content: space-between; gap: 8px; }
+  .mov .importe { font-weight: bold; white-space: nowrap; }
+  .mov .concepto { color: #666; font-size: 12px; margin: 2px 0 4px; word-break: break-word; }
+  .mov .motivo { font-size: 13px; }
+  .mov label { display: block; margin-top: 4px; cursor: pointer; }
+  .acciones { margin-top: 8px; text-align: right; }
+  table.sin { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.sin td { border-bottom: 1px solid #EEE; padding: 4px 6px; vertical-align: top; }
+  table.sin td.num { text-align: right; white-space: nowrap; }
+  table.sin td.fecha { white-space: nowrap; color: #555; }
+  .nuevo { background: #E0F4F7; border-radius: 3px; font-size: 11px; padding: 0 4px; margin-left: 4px; }
 </style>
 </head>
 <body data-modo="<?= modo ?>" data-contexto="<?= contexto ?>">
@@ -34,6 +49,7 @@
     <button id="subir" onclick="subir()">Subir y procesar</button>
   </div>
   <div id="estado"></div>
+  <div id="revision"></div>
 
 <script>
   const MODO = document.body.dataset.modo;
@@ -62,6 +78,120 @@
     est.appendChild(caja);
   }
 
+  /* ---- Tras importar un extracto: sospechosos y movimientos sin partida ---- */
+  let REV = null;
+
+  function euros(n) {
+    const v = Math.round((Number(n) || 0) * 100) / 100;
+    const p = Math.abs(v).toFixed(2).split('.');
+    return (v < 0 ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1] + ' €';
+  }
+  function fecha(iso) { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+  function el(etiqueta, clase, texto) {
+    const e = document.createElement(etiqueta);
+    if (clase) e.className = clase;
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+
+  function pintarRevision() {
+    const zonaRev = document.getElementById('revision');
+    zonaRev.innerHTML = '';
+    if (!REV) return;
+
+    if (REV.sospechosos.length) {
+      zonaRev.appendChild(el('h3', '', 'Ingresos que no se han tomado como cuota (' + REV.sospechosos.length + ')'));
+      zonaRev.appendChild(el('p', 'explica', 'Llevan el nombre de un socio, pero puede ser otra cosa: por ejemplo, '
+        + 'un catequista que ingresa lo recaudado en una actividad. Di qué es cada uno; lo que dejes sin marcar se queda sin socio.'));
+      REV.sospechosos.forEach(x => {
+        const caja = el('div', 'mov');
+        const cab = el('div', 'cab');
+        cab.appendChild(el('span', '', fecha(x.fecha) + ' · ' + x.id));
+        cab.appendChild(el('span', 'importe', euros(x.importe)));
+        caja.appendChild(cab);
+        caja.appendChild(el('div', 'concepto', x.concepto));
+        caja.appendChild(el('div', 'motivo', x.motivo));
+        if (x.tipo === 'sinCuota') {
+          [['si', 'Es la cuota de ' + x.quien], ['no', 'No es una cuota (le pondré su partida)']].forEach(o => {
+            const l = el('label');
+            const r = document.createElement('input');
+            r.type = 'radio'; r.name = 'd_' + x.id; r.value = o[0];
+            l.appendChild(r); l.appendChild(document.createTextNode(' ' + o[1]));
+            caja.appendChild(l);
+          });
+        } else {
+          caja.appendChild(el('div', 'explica', 'Si no es una cuota, ponle su partida en «Completar movimientos». '
+            + 'Si lo es, escribe a mano su ID en «ID socio» de Caja.'));
+        }
+        zonaRev.appendChild(caja);
+      });
+      if (REV.sospechosos.some(x => x.tipo === 'sinCuota')) {
+        const acc = el('div', 'acciones');
+        const b = el('button', '', 'Guardar lo marcado');
+        b.id = 'guardarDecisiones';
+        b.onclick = guardarDecisiones;
+        acc.appendChild(b);
+        zonaRev.appendChild(acc);
+      }
+    }
+
+    zonaRev.appendChild(el('h3', '', REV.sinPartida.length
+      ? 'Movimientos sin partida (' + REV.sinPartida.length + ')' : 'Todos los movimientos del banco tienen partida ✓'));
+    if (REV.sinPartida.length) {
+      zonaRev.appendChild(el('p', 'explica', 'Hay que decir de qué partida del presupuesto es cada uno. '
+        + 'Los marcados «nuevo» acaban de llegar con este extracto.'));
+      const t = el('table', 'sin');
+      REV.sinPartida.forEach(x => {
+        const tr = document.createElement('tr');
+        tr.appendChild(el('td', 'fecha', fecha(x.fecha)));
+        const c = el('td', '', x.concepto || '(sin concepto)');
+        if (x.nuevo) c.appendChild(el('span', 'nuevo', 'nuevo'));
+        tr.appendChild(c);
+        tr.appendChild(el('td', 'num', euros(x.importe)));
+        t.appendChild(tr);
+      });
+      zonaRev.appendChild(t);
+      const acc = el('div', 'acciones');
+      const b = el('button', '', 'Completar movimientos…');
+      b.onclick = () => {
+        if (hayDecisionesSinGuardar() && !confirm('Has marcado ingresos que aún no has guardado. ¿Seguir sin guardarlos?')) return;
+        google.script.run.abrirMovimientosPorCompletar();
+      };
+      acc.appendChild(b);
+      zonaRev.appendChild(acc);
+    }
+  }
+
+  function decisiones() {
+    return REV.sospechosos.filter(x => x.tipo === 'sinCuota').map(x => {
+      const r = document.querySelector('input[name="d_' + x.id + '"]:checked');
+      return r ? { id: x.id, esCuota: r.value === 'si', ids: x.ids, partida: x.partida } : null;
+    }).filter(Boolean);
+  }
+  function hayDecisionesSinGuardar() { return !!REV && decisiones().length > 0; }
+
+  function guardarDecisiones() {
+    const ds = decisiones();
+    if (!ds.length) { mostrar('error', 'Marca antes qué es cada ingreso.'); return; }
+    const b = document.getElementById('guardarDecisiones');
+    b.disabled = true;
+    mostrar('info', 'Guardando…');
+    google.script.run
+      .withSuccessHandler(r => {
+        const hechos = {};
+        r.hechos.forEach(id => { hechos[id] = true; });
+        REV.sospechosos.forEach(x => {
+          const d = ds.find(y => y.id === x.id);
+          if (hechos[x.id] && d && !d.esCuota) REV.sinPartida.push({ id: x.id, fecha: x.fecha, importe: x.importe, concepto: x.concepto, nuevo: true });
+        });
+        REV.sospechosos = REV.sospechosos.filter(x => !hechos[x.id]);
+        mostrar(r.lineas.some(l => l.charAt(0) === '⚠') ? 'ok' : 'info', 'Guardado', r.lineas);
+        pintarRevision();
+      })
+      .withFailureHandler(err => { b.disabled = false; mostrar('error', 'No se ha podido guardar', [err.message || String(err)]); })
+      .confirmarCuotas({ decisiones: ds, sincronizar: REV.sincronizar });
+  }
+
   function subir() {
     const f = entrada.files[0];
     if (!f) { mostrar('error', 'Elige antes un archivo.'); return; }
@@ -72,7 +202,17 @@
     lector.onload = () => {
       const base64 = String(lector.result).split(',')[1];
       google.script.run
-        .withSuccessHandler(r => { boton.disabled = false; mostrar('ok', r.titulo, r.lineas); })
+        .withSuccessHandler(r => {
+          boton.disabled = false;
+          mostrar('ok', r.titulo, r.lineas);
+          if (MODO === 'extracto' && r.sinPartida) {
+            /* Hecho: deja sitio a la revisión. Otro extracto, abriendo otra vez la ventana. */
+            ['zona', 'opcionSincronizar', 'subir'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+            document.querySelector('p.ayuda').style.display = 'none';
+            REV = { sospechosos: r.sospechosos || [], sinPartida: r.sinPartida, sincronizar: !!r.sincronizar };
+            pintarRevision();
+          }
+        })
         .withFailureHandler(err => { boton.disabled = false; mostrar('error', 'No se ha podido procesar', [err.message || String(err)]); })
         .recibirArchivo({ modo: MODO, nombre: f.name, tipo: f.type, base64: base64, contexto: CONTEXTO,
                          sincronizar: document.getElementById('sincronizar').checked });

@@ -61,13 +61,34 @@ Al terminar, la ventana dice qué ha hecho:
   pagadas en la base de datos de socios.
 - **Ingresos sin socio identificado**: los que no ha sabido de quién son. Ver
   [Cuotas de socio](cuotas.md).
+- **⚠ Ingresos que llevan el nombre de un socio pero no se han tomado como
+  cuota**: los repasas justo debajo (paso 4).
 - **✓ El saldo calculado coincide con el del banco**: todo cuadra. Si en vez de
   esto sale un aviso ⚠, mira [Si algo no cuadra](si-algo-no-cuadra.md).
 
 Las líneas con ⚠ son cosas que el libro no ha querido decidir solo. Cada una
 dice qué hacer.
 
-### 4. Mira las notas
+### 4. Revisa los ingresos dudosos y lo que queda sin partida
+
+Debajo del resumen, la misma ventana enseña dos listas:
+
+[![Ingresos que no se han tomado como cuota y movimientos sin partida](../../assets/img/importar-extracto/05.png)](../../assets/img/importar-extracto/05.png)
+
+- **Ingresos que no se han tomado como cuota.** Llevan el nombre de un socio,
+  pero el libro duda de que sea su cuota (por qué, en
+  [Cuotas de socio](cuotas.md#un-nombre-de-socio-no-siempre-es-una-cuota)).
+  Cuando solo falta la palabra «cuota» en el concepto, marca **Es la cuota
+  de…** o **No es una cuota** y pulsa **Guardar lo marcado**: si es cuota, se
+  apunta al socio y se lleva a la base de socios. Lo que no marques se queda
+  sin socio. Si el ingreso es mayor de lo que debe el socio, o ya tenía la
+  cuota pagada, casi seguro que no es una cuota: ponle su partida.
+- **Movimientos sin partida**: ingresos y gastos del banco a los que falta
+  decir de qué partida del presupuesto son. Los recién llegados llevan la
+  marca *nuevo*. **Completar movimientos…** abre la ventana para ponérsela
+  ([Completar movimientos](completar-movimientos.md)).
+
+### 5. Mira las notas
 
 Cuando el libro duda, deja una **nota** en la celda: se reconoce por un
 **triangulito negro** en la esquina. Pasa el ratón por encima para leerla.
@@ -78,12 +99,12 @@ En este ejemplo, el libro ha visto los apellidos de una socia en el concepto,
 pero no su nombre, y no se ha atrevido a asignárselo. Cómo resolverlo está en
 [Cuotas de socio](cuotas.md).
 
-### 5. Y ahora…
+### 6. Y ahora…
 
 Después de importar, quedan dos tareas:
 
-1. [Completar los pagos con tarjeta](completar-movimientos.md) y demás gastos
-   que han llegado sin partida.
+1. [Completar los pagos con tarjeta](completar-movimientos.md) y demás
+   movimientos que han llegado sin partida.
 2. [Subir las facturas](facturas.md) que falten.
 
 <br>

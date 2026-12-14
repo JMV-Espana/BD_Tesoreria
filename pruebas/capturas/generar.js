@@ -67,6 +67,16 @@ const CANDIDATOS = [
   ['000012', 'Daniela', 'Herrera Campos', '10-15', 20, 'No']
 ].map(x => ({ id: 'JMV-' + x[0], nombre: x[1], apellidos: x[2], familia: '', tutores: [], tramo: x[3], cuota: x[4], pagada: x[5] }));
 
+// Tras importar: ingresos con el nombre de un socio que no parecen su cuota.
+const SOSPECHOSOS = (() => {
+  const ctx = { curso: CURSO, titular: 'Asociacion De Ejemplo', tramos: TRAMOS,
+    candidatos: G.anotarDeudas(json(CANDIDATOS), [], [], CURSO) };
+  return [['20261015-01', D(15, 10, 2026), 'Transferencia Inmediata De Andres Molina Yañez, Concepto Rifa de navidad', 25],
+          ['20261015-02', D(15, 10, 2026), 'Transferencia Inmediata De Clara Ines Ortega Luna, Concepto Material campamento', 85]]
+    .map(x => Object.assign({ id: x[0], fecha: G.isoDeFecha(x[1]), importe: x[3], concepto: x[2] },
+      G.identificarMovimiento({ concepto: x[2], importe: x[3] }, ctx).sospecha));
+})();
+
 const CONCEPTO_SIN_IDENTIFICAR = 'Transferencia Inmediata De Jorge Robles Sanz, Concepto Pago de Mari Robles Pardo';
 const NOTA_SIN_IDENTIFICAR = G.identificarMovimiento({ concepto: CONCEPTO_SIN_IDENTIFICAR, importe: 20 },
   { curso: CURSO, titular: 'Asociacion De Ejemplo', candidatos: CANDIDATOS, tramos: TRAMOS }).nota;
@@ -565,22 +575,41 @@ const CAPTURAS = [
   { archivo: 'importar-extracto/02.png',
     url: () => ventana('Subir', { modo: 'extracto', ayuda: 'Sube el Excel de movimientos tal cual lo descargas del banco. Se puede importar un extracto '
       + 'que se solape con otro ya importado: lo repetido no se vuelve a meter.', acepta: '.xls,.xlsx,.csv', contexto: '{}' }, {},
-      { titulo: 'Importar extracto bancario', ancho: 520, alto: 500 }),
+      { titulo: 'Importar extracto bancario', ancho: 680, alto: 640 }),
     pasos: async f => { const i = await f.$('#archivo'); await i.uploadFile(archivoDePrueba('Movimientos_cuenta.xls')); },
     recorte: 'modal' },
   { archivo: 'importar-extracto/03.png',
     url: () => ventana('Subir', { modo: 'extracto', ayuda: 'Sube el Excel de movimientos tal cual lo descargas del banco. Se puede importar un extracto '
       + 'que se solape con otro ya importado: lo repetido no se vuelve a meter.', acepta: '.xls,.xlsx,.csv', contexto: '{}' }, {
       recibirArchivo: { titulo: 'Extracto importado', lineas: [
-        'Extracto de la cuenta …0123 del 01/10/2026 al 16/10/2026: 7 movimientos.',
-        'Nuevos en Caja: 7 del banco.',
+        'Extracto de la cuenta …0123 del 01/10/2026 al 16/10/2026: 9 movimientos.',
+        'Nuevos en Caja: 9 del banco.',
         'Cuotas identificadas: 1 (0 por número de socio, 1 por nombre, 0 por el nombre del tutor/a).',
         'Ingresos sin socio identificado: 1; 1 llevan una nota en «ID socio» con quién podría ser.',
-        'BD Socios: 0 pagos nuevos, 0 pagos de Tally conciliados, 0 actualizados, 0 deshechos. 0 inscripciones recalculadas.',
-        '⚠ 1 asientos con ID de socio tienen algo que resolver: está en naranja en la columna «BD Socios» de Caja.',
-        '✓ El saldo calculado coincide con el del banco en todas las filas importadas.'] } },
-      { titulo: 'Importar extracto bancario', ancho: 520, alto: 500 }),
+        '⚠ 2 ingresos llevan el nombre de un socio pero no se han tomado como cuota: revísalos abajo.',
+        '✓ El saldo calculado coincide con el del banco en todas las filas importadas.',
+        'BD Socios: 1 pagos nuevos, 0 pagos de Tally conciliados, 0 actualizados, 0 deshechos. 1 inscripciones recalculadas.'],
+        sospechosos: SOSPECHOSOS, sincronizar: true,
+        sinPartida: json(G.movimientosSinPartida(CAJA_FILAS, [], ['20261001-01', '20261003-01', '20261008-01', '20261014-01'])) } },
+      { titulo: 'Importar extracto bancario', ancho: 680, alto: 640 }),
     pasos: async f => { const i = await f.$('#archivo'); await i.uploadFile(archivoDePrueba('Movimientos_cuenta.xls')); await f.click('#subir'); },
+    recorte: 'modal' },
+  { archivo: 'importar-extracto/05.png',
+    url: () => ventana('Subir', { modo: 'extracto', ayuda: 'Sube el Excel de movimientos tal cual lo descargas del banco. Se puede importar un extracto '
+      + 'que se solape con otro ya importado: lo repetido no se vuelve a meter.', acepta: '.xls,.xlsx,.csv', contexto: '{}' }, {
+      recibirArchivo: { titulo: 'Extracto importado', lineas: [
+        'Extracto de la cuenta …0123 del 01/10/2026 al 16/10/2026: 9 movimientos.',
+        'Nuevos en Caja: 9 del banco.',
+        'Cuotas identificadas: 1 (0 por número de socio, 1 por nombre, 0 por el nombre del tutor/a).',
+        'Ingresos sin socio identificado: 1; 1 llevan una nota en «ID socio» con quién podría ser.',
+        '⚠ 2 ingresos llevan el nombre de un socio pero no se han tomado como cuota: revísalos abajo.',
+        '✓ El saldo calculado coincide con el del banco en todas las filas importadas.',
+        'BD Socios: 1 pagos nuevos, 0 pagos de Tally conciliados, 0 actualizados, 0 deshechos. 1 inscripciones recalculadas.'],
+        sospechosos: SOSPECHOSOS, sincronizar: true,
+        sinPartida: json(G.movimientosSinPartida(CAJA_FILAS, [], ['20261001-01', '20261003-01', '20261008-01', '20261014-01'])) } },
+      { titulo: 'Importar extracto bancario', ancho: 680, alto: 640 }),
+    pasos: async f => { const i = await f.$('#archivo'); await i.uploadFile(archivoDePrueba('Movimientos_cuenta.xls')); await f.click('#subir');
+      await new Promise(r => setTimeout(r, 300)); await f.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); },
     recorte: 'modal' },
   { archivo: 'importar-extracto/04.png', url: () => hoja(Object.assign(vistaCaja(PRINCIPALES.concat(['ID socio']),
       { indices: [5, 6, 7, 8, 9, 10], vacias: 3, celda: `G${nCaja('20261014-01')}`, formula: '' }), {
@@ -630,8 +659,8 @@ const CAPTURAS = [
 
   // --- Completar movimientos con tarjeta ---
   { archivo: 'completar-movimientos/01.png', url: () => hoja(menu('Completar movimientos del banco (tarjeta…)…')), recorte: ['.arriba', '.menu .op.res'], margen: 6 },
-  { archivo: 'completar-movimientos/02.png', url: () => asientos('completar'), recorte: 'modal' },
-  { archivo: 'completar-movimientos/03.png', url: () => asientos('completar'),
+  { archivo: 'completar-movimientos/02.png', url: () => asientos('completar', COMPLETAR.id), recorte: 'modal' },
+  { archivo: 'completar-movimientos/03.png', url: () => asientos('completar', COMPLETAR.id),
     pasos: async f => {
       await elegirPartida(f, '#f_partida', 'conviv');
       await f.select('#f_subpartida', COMPLETAR.subpartida);
@@ -640,7 +669,7 @@ const CAPTURAS = [
       const i = await f.$('#ficheroFactura'); await i.uploadFile(archivoDePrueba('ticket supermercado.jpg'));
       await f.evaluate(() => document.getElementById('f_partida').scrollIntoView({ block: 'start' }));
     }, recorte: ['fieldset:has(#f_partida)', 'fieldset:has(#f_proveedor)', 'fieldset:has(#zona)'], margen: 8 },
-  { archivo: 'completar-movimientos/04.png', url: () => asientos('completar'),
+  { archivo: 'completar-movimientos/04.png', url: () => asientos('completar', COMPLETAR.id),
     pasos: async f => {
       await elegirPartida(f, '#f_partida', 'conviv');
       await f.select('#f_subpartida', COMPLETAR.subpartida);

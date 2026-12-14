@@ -43,6 +43,23 @@ se parece.
     Dos hermanos pueden llamarse Daniel y Daniela, o Mario y María. Antes que
     apuntar la cuota a quien no es, el libro prefiere preguntarte.
 
+### Un nombre de socio no siempre es una cuota
+
+Un catequista que es socio puede ingresar por transferencia lo recaudado en
+una rifa: el concepto lleva su nombre, pero no es su cuota. Por eso, aunque
+reconozca al socio, el libro **solo lo toma como cuota si**:
+
+- el socio **aún debe** algo de su cuota (no la tiene pagada ni está exento);
+- el ingreso **no pasa de lo que debe** (puede ser menos: un pago a plazos);
+- el concepto dice **«cuota»** (vale pegado: «Cuota26», «hugocuota»). Aunque
+  lleve el número de socio, sin esa palabra el libro pregunta.
+
+Si falla algo de esto, el ingreso se queda **sin socio** y, al terminar de
+importar, la ventana te lo enseña para que decidas
+([Importar el extracto](importar-extracto.md#4-revisa-los-ingresos-dudosos-y-lo-que-queda-sin-partida)).
+Cuando solo falta la palabra «cuota», basta con marcar **Es la cuota de…** o
+**No es una cuota**.
+
 ## Asignar a mano una cuota sin identificar
 
 1. En la hoja **Caja**, busca el ingreso. Si tiene un triangulito negro en la

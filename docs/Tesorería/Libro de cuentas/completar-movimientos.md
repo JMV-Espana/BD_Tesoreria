@@ -4,7 +4,9 @@ Los pagos con **tarjeta**, los **recibos** domiciliados (el teléfono, un
 seguro…) y las **comisiones** del banco no se apuntan antes: el libro se entera
 de ellos cuando importas el extracto. Llegan con su fecha, su importe y el
 texto del banco («Pago Con Tarjeta En Supermercado Ejemplo»), pero sin decir
-para qué eran. Esta guía es para completarlos.
+para qué eran. Lo mismo pasa con los **ingresos que no son cuotas** (un
+donativo, lo recaudado en una actividad que alguien ingresa por
+transferencia). Esta guía es para completarlos.
 
 Hazlo **justo después de [importar el extracto](importar-extracto.md)**,
 mientras te acuerdas de cada compra y tienes los tickets a mano.
@@ -15,7 +17,8 @@ Menú **Tesorería → Completar movimientos del banco (tarjeta…)…**
 
 [![Menú Tesorería con la opción Completar movimientos del banco marcada](../../assets/img/completar-movimientos/01.png)](../../assets/img/completar-movimientos/01.png)
 
-A la izquierda sale la lista de **gastos del banco que no tienen partida**,
+A la izquierda sale la lista de **movimientos del banco que no tienen
+partida** (gastos e ingresos; las cuotas no, que su partida la pone el libro),
 del más reciente al más antiguo. Los de tarjeta llevan la etiqueta
 **Tarjeta** en amarillo. El número junto a *Movimientos por completar* dice
 cuántos quedan.

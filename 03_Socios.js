@@ -17,6 +17,12 @@
  *         inscrito y cuyo importe coincide con su cuota.
  *    Ante la duda no se adivina: se deja vacío con una nota que dice a
  *    quién se parece.
+ *    Y aunque el nombre sea el de un socio, puede no ser su cuota (un
+ *    catequista que ingresa lo recaudado en una actividad). Por eso
+ *    identificarMovimiento() solo lo toma como cuota si el socio aún debe
+ *    algo, el importe no pasa de lo que debe y el concepto dice «cuota»
+ *    (sospechaDeCuota()). Si no, no se asigna: el diálogo del extracto lo
+ *    enseña como sospechoso y tesorería confirma (confirmarCuotas()).
  *
  * 2. SINCRONIZAR (planificarSincronizacion(), puro, y
  *    sincronizarConBdSocios()). Cada asiento de Caja con ID de socio
@@ -93,9 +99,11 @@ function tablaDeBdSocios(bd, nombre) {
 /**
  * Lo necesario para identificar socios en los movimientos del curso:
  * { candidatos, curso, tramos, titular }.
- * candidatos: [{ id, nombre, apellidos, familia, tutores: [], tramo, cuota }]
+ * candidatos: [{ id, nombre, apellidos, familia, tutores: [], tramo, cuota, exenta, debe }]
+ * caja (filas de leerCaja()), si se da, cuenta en lo que debe cada uno
+ * (anotarDeudas()).
  */
-function prepararIdentificacion(aj) {
+function prepararIdentificacion(aj, caja) {
   const bd = abrirBdSocios();
   const socios = {}, familias = {};
   tablaDeBdSocios(bd, 'Socios').filas.forEach(s => { socios[String(s.ID_SOCIO).trim()] = s; });
@@ -113,25 +121,76 @@ function prepararIdentificacion(aj) {
       tutores: fam ? [fam.Tutor1_nombre, fam.Tutor2_nombre].filter(Boolean).map(String) : [],
       tramo: String(ins.Tramo_cuota || '').trim(),
       cuota: numeroDeTexto(ins.Importe_cuota),
+      exenta: /exenci[óo]n total/i.test(String(ins.Bonificacion || '')),
       pagada: String(ins.Cuota_pagada || '').trim()   // solo para la ventana de efectivo
     });
   });
+  anotarDeudas(candidatos, tablaDeBdSocios(bd, 'Pagos').filas, caja || [], aj.curso);
   return { candidatos: candidatos, curso: aj.curso, tramos: aj.tramos, titular: config('TITULAR_CUENTA') };
 }
 
-/** identificarSocio() + partida + la nota que se pone en la celda. */
+/**
+ * Pone en cada candidato `debe`: lo que le falta por pagar de su cuota
+ * (0 si está pagada o exenta; null si no tiene importe de cuota). Lo
+ * pagado es lo de Pagos de BD Socios que no viene de Caja (Referencia
+ * TES-…: lo de Caja se cuenta desde Caja, esté sincronizado o no) más lo
+ * que le asignan las filas de Caja, con el mismo reparto que la
+ * sincronización (pagosDeseados()). Pura.
+ */
+function anotarDeudas(candidatos, pagos, caja, curso) {
+  const pagado = {};
+  const sumar = (idIns, x) => { if (x) pagado[idIns] = redondear((pagado[idIns] || 0) + x); };
+  (pagos || []).forEach(p => {
+    if (String(p.Referencia || '').trim().indexOf(PREFIJO_REFERENCIA) === 0) return;
+    sumar(String(p.ID_INSCRIPCION || '').trim(), numeroDeTexto(p.Importe));
+  });
+  const insPorId = {};
+  candidatos.forEach(c => { insPorId[`${c.id}@${curso}`] = { Importe_cuota: c.cuota, Tramo_cuota: c.tramo }; });
+  (caja || []).forEach(f => (pagosDeseados(f, insPorId, curso).asignaciones || []).forEach(a => sumar(a.idIns, a.importe)));
+  candidatos.forEach(c => {
+    if (c.exenta) c.debe = 0;
+    else if (c.cuota === null || c.cuota === undefined || !c.cuota) c.debe = null;
+    else c.debe = Math.max(0, redondear(c.cuota - (pagado[`${c.id}@${curso}`] || 0)));
+  });
+  return candidatos;
+}
+
+/**
+ * identificarSocio() + partida + la nota que se pone en la celda.
+ * Si el socio está pero no parece su cuota (sospechaDeCuota()), no se
+ * asigna: r.ids queda vacío y r.sospecha = { tipo, motivo, ids, quien,
+ * partida } dice de quién parece. Lo que se asigna se descuenta de lo
+ * que debe cada socio (c.debe), para el siguiente movimiento del mismo
+ * extracto.
+ */
 function identificarMovimiento(m, ctx) {
   const r = identificarSocio(m.concepto, m.importe, ctx);
-  const quien = id => { const c = ctx.candidatos.find(x => x.id === id); return c ? `${id} (${c.nombre} ${c.apellidos})` : id; };
+  const cand = id => ctx.candidatos.find(x => x.id === id);
+  const quien = id => { const c = cand(id); return c ? `${id} (${c.nombre} ${c.apellidos})` : id; };
   if (!r.ids.length) {
     r.nota = r.pista ? 'Sin identificar. ' + r.pista : '';
     return r;
   }
   const partidas = r.ids.map(id => {
-    const c = ctx.candidatos.find(x => x.id === id);
+    const c = cand(id);
     return c ? (ctx.tramos[c.tramo] || '') : '';
   });
   r.partida = partidas.every(p => p && p === partidas[0]) ? partidas[0] : '';
+
+  const cands = r.ids.map(cand).filter(Boolean);
+  const s = sospechaDeCuota(cands, m.importe, m.concepto);
+  if (s) {
+    r.sospecha = { tipo: s.tipo, motivo: s.motivo, ids: r.ids, quien: r.ids.map(quien).join(', '), partida: r.partida };
+    r.ids = [];
+    r.partida = '';
+    r.nota = 'Sin asignar. ' + s.motivo;
+    return r;
+  }
+  if (cands.length === 1) {
+    if (cands[0].debe !== null && cands[0].debe !== undefined) cands[0].debe = Math.max(0, redondear(cands[0].debe - m.importe));
+  } else {
+    cands.forEach(c => { if (c.debe !== null && c.debe !== undefined) c.debe = Math.max(0, redondear(c.debe - (c.cuota || 0))); });
+  }
   const como = { codigo: 'por el número de socio del concepto', nombre: 'por el nombre',
                  tutor: 'por el nombre del tutor/a que paga. Compruébalo' }[r.por];
   r.nota = `Identificado ${como}: ${r.ids.map(quien).join(', ')}.`
@@ -143,6 +202,39 @@ function identificarMovimiento(m, ctx) {
 // ==================================================================
 // IDENTIFICAR (puro)
 // ==================================================================
+
+/**
+ * ¿Hay motivo para dudar de que este ingreso sea la cuota de esos socios
+ * (candidatos con `debe`)? Devuelve null o { tipo, motivo }:
+ *   pagada    alguno ya tiene la cuota pagada (o está exento);
+ *   importe   entra más de lo que deben: será otra cosa (lo recaudado
+ *             en una actividad, un donativo…);
+ *   sinCuota  el concepto no dice «cuota» (ni pegada: «Hugocuota26»).
+ *             Aunque lleve el número de socio: lo decidió tesorería.
+ * Si no se sabe lo que debe alguno (sin importe de cuota), el importe no
+ * se comprueba.
+ */
+function sospechaDeCuota(cands, importe, texto) {
+  const quien = cs => cs.map(c => `${c.id} (${c.nombre} ${c.apellidos})`).join(', ');
+  const varios = cands.length > 1;
+  const pagadas = cands.filter(c => c.debe === 0);
+  if (pagadas.length) {
+    const exentas = pagadas.every(c => c.exenta);
+    return { tipo: 'pagada', motivo: `${quien(pagadas)} ${exentas ? (pagadas.length > 1 ? 'están exentos' : 'está exento/a') + ' de cuota'
+      : 'ya ' + (pagadas.length > 1 ? 'tienen' : 'tiene') + ' la cuota pagada'}: este ingreso de ${euros(importe)} no parece una cuota.` };
+  }
+  if (cands.every(c => c.debe !== null && c.debe !== undefined)) {
+    const debe = redondear(cands.reduce((t, c) => t + c.debe, 0));
+    if (redondear(importe) > debe) {
+      return { tipo: 'importe', motivo: `Entran ${euros(importe)} y ${quien(cands)} ${varios ? 'deben' : 'debe'} `
+        + `${euros(debe)} de cuota: probablemente no es una cuota.` };
+    }
+  }
+  if (!/CUOTA/.test(normalizarTexto(texto))) {
+    return { tipo: 'sinCuota', motivo: `Parece de ${quien(cands)}, pero el concepto no dice «cuota»: confirma si es una cuota.` };
+  }
+  return null;
+}
 
 /**
  * texto: el concepto del banco entero. importe: lo que ha entrado.

@@ -25,8 +25,8 @@ código no coincide, **manda el código**.
 |---|---|
 | `00_Estructura.js` | Constantes (`HOJAS`, `CAJA`, `PRESUPUESTO`, `AJUSTES`, `CONFIG_EN_AJUSTES`, `VERSION_ESTRUCTURA`), libro de trabajo (`libro()`, `conLibro()`, `bloqueo()`), configuración del centro (`config()`, `completarConfiguracion()`), `montarLibro()` / `repararLibro()`, fórmulas, validaciones, formato condicional, protecciones, `leerAjustes()`, `leerPartidas()`, utilidades, menú (`entradasDelMenu()`), `onOpen()`, `onInstall()`, `onEdit()` |
 | `01_Caja.js` | `leerCaja()` / `filaDeCaja()`, ID de transacción, orden, `codigoDeOpcion()`, dividir asiento, traspasos, facturas, diálogo de subida (`recibirArchivo()`) |
-| `02_Extractos.js` | Importación del Excel del banco: `leerExtracto()` y `planificarImportacion()` (puras), `importarExtracto()` |
-| `03_Socios.js` | `identificarSocio()` y `planificarSincronizacion()` (puras), `sincronizarConBdSocios()`, caché de pagos de BD Socios |
+| `02_Extractos.js` | Importación del Excel del banco: `leerExtracto()` y `planificarImportacion()` (puras), `importarExtracto()`; tras importar, `confirmarCuotas()` (los sospechosos del diálogo) |
+| `03_Socios.js` | `identificarSocio()`, `sospechaDeCuota()`, `anotarDeudas()` y `planificarSincronizacion()` (puras), `sincronizarConBdSocios()`, caché de pagos de BD Socios |
 | `04_Actividades.js` | Hojas de actividad, lista de subpartidas y la ventana «Nueva actividad, partida o subpartida» (`planDePartida()`, `planDeSubpartida()`, puras) |
 | `05_Informes.js` | `calcularInforme()` / `calcularInformeActividad()` (puras) y PDF |
 | `06_Ejercicios.js` | Crear el ejercicio siguiente (`ejercicioSiguiente()`, sin ventanas), traer saldos iniciales |
@@ -133,6 +133,21 @@ nueva, va al final de `CAJA.COLUMNAS` y se crea con «Reparar».
   en `factura` / `sinFactura`; el informe pone «No requiere»). La marca nunca
   pisa una factura de verdad (`planDeCambios()`), y subir una factura sí
   sustituye a la marca. Sin columna nueva ni cambio de estructura.
+- **Un nombre de socio no basta para que sea una cuota** (decisión de
+  tesorería, 2026-12): un catequista socio puede ingresar lo recaudado en
+  una actividad. `identificarMovimiento()` solo asigna si el socio aún debe
+  algo, el importe no pasa de lo que debe y el concepto dice «cuota»
+  (`sospechaDeCuota()`; **también con número de socio**: lo pidió así). Lo
+  que debe sale de `anotarDeudas()`: cuota − Pagos de BD Socios que no son
+  `TES-…` − lo que Caja le asigna (`pagosDeseados()`), y se descuenta según
+  se asigna en el mismo extracto. Si no, se importa **sin ID de socio** (no
+  llega a BD Socios) y el diálogo del extracto (Subir.html) lo enseña como
+  sospechoso: los que solo fallan por «cuota» se confirman ahí
+  (`confirmarCuotas()`, que sincroniza si la importación lo hacía). El
+  diálogo lista además lo que queda sin partida (`movimientosSinPartida()`).
+- **«Por completar» incluye los ingresos** sin partida del banco, salvo las
+  cuotas (ingreso con ID de socio: su partida la pone la sincronización por
+  tramo). La ventana no enseña proveedor ni factura en un ingreso.
 - **Desplegables con nombre.** La lista de Partida y Subpartida (`_Listas`)
   ofrece primero «G21 · Convivencia» y, al final, los códigos solos; al
   elegir, `onEdit` deja solo el código (`codigoDeOpcion()`). Los códigos

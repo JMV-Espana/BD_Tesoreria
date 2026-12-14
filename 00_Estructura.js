@@ -212,7 +212,7 @@ const CONFIG_EN_AJUSTES = {
  * al día. El código lo sube el despliegue (DESPLIEGUE.md); la estructura de cada
  * libro, no.
  */
-const VERSION_ESTRUCTURA = 5;   // 5: hoja oculta «_Plantilla actividad»
+const VERSION_ESTRUCTURA = 6;   // 6: Cuentas con SUMIF (con SUMIFS salía todo a 0)
 
 /** Prefijo de las protecciones que pone este script: así se reconocen. */
 const PROTECCION = 'Tesorería: ';
@@ -821,10 +821,12 @@ function montarCuentas(ss) {
 
   // La tabla es un espejo del Presupuesto con el importe real al lado:
   // una partida nueva en el Presupuesto aparece aquí sola.
+  // SUMIF y no SUMIFS: dentro de ARRAYFORMULA, SUMIFS no se expande fila a
+  // fila (da un único valor) y dejaba toda la columna a 0 (pasó).
   h.getRange(C, 1).setFormula(`=ARRAYFORMULA(${pres}!A${C}:C)`);
-  h.getRange(C, 4).setFormula(`={"Importe real"; ARRAYFORMULA(IF(A${P}:A="",, SUMIFS(${cajaJ}, ${cajaE}, A${P}:A)))}`);
+  h.getRange(C, 4).setFormula(`={"Importe real"; ARRAYFORMULA(IF(A${P}:A="",, SUMIF(${cajaE}, A${P}:A, ${cajaJ})))}`);
   h.getRange(C, 5).setFormula(`=ARRAYFORMULA(${pres}!E${C}:G)`);
-  h.getRange(C, 8).setFormula(`={"Importe real"; ARRAYFORMULA(IF(E${P}:E="",, -SUMIFS(${cajaJ}, ${cajaE}, E${P}:E)))}`);
+  h.getRange(C, 8).setFormula(`={"Importe real"; ARRAYFORMULA(IF(E${P}:E="",, -SUMIF(${cajaE}, E${P}:E, ${cajaJ})))}`);
 
   // Comprobaciones: lo que hace que estas cuentas no cuadren con el saldo.
   h.getRange('A7').setFormula(`=LET(sinPartida, COUNTIFS(${cajaJ}, "<>", ${cajaE}, ""), IF(sinPartida=0, `

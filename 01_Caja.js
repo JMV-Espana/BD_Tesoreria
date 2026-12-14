@@ -459,12 +459,15 @@ function deshacerTraspasoSeleccionado() {
   if (banco.cantidad > 0 && config('ID_BD_SOCIOS')) {
     try {
       const aj = leerAjustes(ss);
-      const id = identificarMovimiento({ concepto: banco.conceptoBanco, importe: banco.cantidad }, prepararIdentificacion(aj));
+      const id = identificarMovimiento({ concepto: banco.conceptoBanco, importe: banco.cantidad }, prepararIdentificacion(aj, leerCaja(ss)));
       if (id.ids.length) {
         celdaCaja(h, banco.fila, 'ID socio').setValue(id.ids.join(', '));
         celdaCaja(h, banco.fila, 'Descripción').setValue('Cuota ' + aj.curso);
         if (id.partida) celdaCaja(h, banco.fila, 'Partida').setValue(id.partida);
         texto = `Socio identificado: ${id.ids.join(', ')}.`;
+      } else if (id.sospecha) {
+        texto = `No se ha tomado como cuota. ${id.sospecha.motivo} Si lo es, escribe en «ID socio» ${id.sospecha.ids.join(', ')}; `
+          + 'si no, ponle su partida.';
       } else texto = 'No se reconoce al socio: escribe su ID en «ID socio».';
       celdaCaja(h, banco.fila, 'ID socio').setNote(id.nota || '');
     } catch (e) { texto = 'No se ha podido leer BD Socios (' + e.message + '): escribe el ID de socio a mano.'; }
@@ -612,10 +615,12 @@ function abrirDialogoDeSubida(modo, titulo, ayuda, acepta, contexto) {
   t.ayuda = ayuda;
   t.acepta = acepta;
   t.contexto = JSON.stringify(contexto || {});
-  SpreadsheetApp.getUi().showModalDialog(t.evaluate().setWidth(520).setHeight(500), titulo);
+  // El del extracto, más grande: al terminar enseña los ingresos sospechosos y lo que queda sin partida.
+  const [ancho, alto] = modo === 'extracto' ? [680, 640] : [520, 500];
+  SpreadsheetApp.getUi().showModalDialog(t.evaluate().setWidth(ancho).setHeight(alto), titulo);
 }
 
-/** Punto de entrada del diálogo Subir.html. Devuelve { titulo, lineas }. */
+/** Punto de entrada del diálogo Subir.html. Devuelve { titulo, lineas } (y, el extracto, más: importarExtracto()). */
 function recibirArchivo(datos) {
   const blob = Utilities.newBlob(Utilities.base64Decode(datos.base64), datos.tipo || 'application/octet-stream', datos.nombre);
   const contexto = JSON.parse(datos.contexto || '{}');

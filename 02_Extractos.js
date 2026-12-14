@@ -10,8 +10,11 @@
  *      y lo pone en orden cronológico comprobando la cadena de saldos.
  *   3. planificarImportacion() (puro) decide qué es nuevo, qué ya estaba
  *      (por su huella) y qué se había apuntado a mano antes de importar.
- *   4. En los ingresos nuevos se busca al socio (03_Socios.js).
+ *   4. En los ingresos nuevos se busca al socio (03_Socios.js). Si el
+ *      nombre es el de un socio pero no parece su cuota, no se asigna.
  *   5. Se escribe en Caja, se ordena y se sincroniza con BD Socios.
+ *   6. El diálogo enseña los ingresos sospechosos (tesorería confirma
+ *      si son cuota: confirmarCuotas()) y lo que queda sin partida.
  *
  * Importar dos veces el mismo extracto, o extractos que se solapan, no
  * duplica nada: cada movimiento se reconoce por su huella (fecha,
@@ -46,7 +49,10 @@ function abrirImportarExtracto() {
     '.xls,.xlsx,.csv', { bdSocios: !!config('ID_BD_SOCIOS') });
 }
 
-/** Lo llama recibirArchivo() (Subir.html). Devuelve { titulo, lineas }. */
+/**
+ * Lo llama recibirArchivo() (Subir.html). Devuelve { titulo, lineas,
+ * sospechosos, sinPartida, sincronizar } (ver importarExtractoBloqueado()).
+ */
 function importarExtracto(blob, opciones) {
   const lock = bloqueo();
   if (!lock.tryLock(30000)) throw new Error('Hay otra importación o sincronización en marcha. Prueba en un minuto.');
@@ -96,7 +102,7 @@ function importarExtractoBloqueado(blob, opciones) {
   // Socios: solo si BD Socios está configurado. Si no, se importa igual.
   let ident = null;
   try {
-    if (config('ID_BD_SOCIOS')) ident = prepararIdentificacion(aj);
+    if (config('ID_BD_SOCIOS')) ident = prepararIdentificacion(aj, caja);
   } catch (e) {
     lineas.push('⚠ No se ha podido leer BD Socios (' + e.message + '): los socios no se identifican esta vez.');
   }
@@ -107,6 +113,8 @@ function importarExtractoBloqueado(blob, opciones) {
   const ids = caja.map(f => f.id).filter(Boolean);
   const nuevas = [], notasSocio = [], notasConcepto = [];
   const cuenta = { codigo: 0, nombre: 0, tutor: 0, pistas: 0, sinSocio: 0 };
+  // Ingresos con el nombre de un socio que no parecen su cuota: los ve el diálogo.
+  const sospechosos = [];
   const tras = { n: 0, patas: 0, emparejados: [], cuotasSinApuntar: 0 };
   const espejos = [];   // patas de efectivo de movimientos fusionados
   plan.nuevos.forEach(m => {
@@ -126,7 +134,9 @@ function importarExtractoBloqueado(blob, opciones) {
     }
     const r = ident && m.importe > 0 ? identificarMovimiento(m, ident) : null;
     if (r && r.ids.length) cuenta[r.por] = (cuenta[r.por] || 0) + 1;
-    else if (m.importe > 0) { cuenta.sinSocio++; if (r && r.pista) cuenta.pistas++; }
+    else if (r && r.sospecha) {
+      sospechosos.push(Object.assign({ id: id, fecha: isoDeFecha(m.fecha), importe: m.importe, concepto: m.concepto }, r.sospecha));
+    } else if (m.importe > 0) { cuenta.sinSocio++; if (r && r.pista) cuenta.pistas++; }
     notasSocio.push([r ? r.nota : '']);
     notasConcepto.push([m.aviso || '']);
     nuevas.push(filaNuevaDeMovimiento(m, r, id, aj));
@@ -192,6 +202,8 @@ function importarExtractoBloqueado(blob, opciones) {
       + `${cuenta.nombre} por nombre, ${cuenta.tutor} por el nombre del tutor/a).`);
     if (cuenta.sinSocio) lineas.push(`Ingresos sin socio identificado: ${cuenta.sinSocio}`
       + (cuenta.pistas ? `; ${cuenta.pistas} llevan una nota en «ID socio» con quién podría ser.` : '.'));
+    if (sospechosos.length) lineas.push(`⚠ ${sospechosos.length} ingresos llevan el nombre de un socio pero no se han tomado `
+      + 'como cuota: revísalos abajo.');
   }
 
   // Saldo inicial del banco: se propone solo si está vacío. Si ya hay uno
@@ -229,7 +241,8 @@ function importarExtractoBloqueado(blob, opciones) {
   SpreadsheetApp.flush();
 
   // ¿Cuadra el saldo calculado con el del banco, fila a fila?
-  const descuadres = descuadresDeSaldo(leerCaja(ss), saldosIniciales(ss));
+  const cajaFinal = leerCaja(ss);
+  const descuadres = descuadresDeSaldo(cajaFinal, saldosIniciales(ss));
   if (descuadres.length) {
     lineas.push(`⚠ En ${descuadres.length} filas el saldo calculado no coincide con el del banco `
       + `(en rojo en Caja; la primera, ${descuadres[0].id}). Suele ser un asiento del banco que falta `
@@ -267,7 +280,72 @@ function importarExtractoBloqueado(blob, opciones) {
     }
   }
 
-  return { titulo: 'Extracto importado', lineas: lineas };
+  return { titulo: 'Extracto importado', lineas: lineas, sospechosos: sospechosos,
+    sinPartida: movimientosSinPartida(cajaFinal, sospechosos.map(x => x.id), nuevas.map(v => v[colCaja('ID Transacción') - 1])),
+    sincronizar: !!ident && opciones.sincronizar !== false };
+}
+
+/**
+ * Lo que queda por completar en Caja (clasificarAsiento().completar:
+ * del banco y sin partida, ingresos y gastos), para el diálogo. Sin los
+ * sospechosos, que salen aparte. `nuevos`: los ID recién importados. Pura.
+ */
+function movimientosSinPartida(caja, sospechosos, nuevos) {
+  const fuera = {}, recien = {};
+  (sospechosos || []).forEach(id => { fuera[id] = true; });
+  (nuevos || []).forEach(id => { recien[id] = true; });
+  return caja.filter(f => clasificarAsiento(f).completar && !fuera[f.id])
+    .map(f => ({ id: f.id, fecha: isoDeFecha(f.fechaEfectiva || f.fecha), importe: f.cantidad,
+                 concepto: f.conceptoBanco || f.descripcion, nuevo: !!recien[f.id] }));
+}
+
+/**
+ * Lo llama el diálogo del extracto (Subir.html) con lo que tesorería ha
+ * decidido de los ingresos sospechosos:
+ *   { decisiones: [{ id, esCuota, ids, partida }], sincronizar }.
+ * Los que son cuota reciben su ID de socio (y Descripción y Partida, si
+ * están vacías) y se sincronizan; de los que no, queda constancia en la
+ * nota de «ID socio». Devuelve { lineas, hechos: [ID de los resueltos] }.
+ */
+function confirmarCuotas(datos) {
+  return conLockDeCaja(() => {
+    const ss = libro(), aj = leerAjustes(ss), h = ss.getSheetByName(HOJAS.CAJA);
+    const caja = leerCaja(ss);
+    const lineas = [], hechos = [], cuotas = [], noCuotas = [];
+    const dia = fechaCorta(new Date());
+    ((datos && datos.decisiones) || []).forEach(d => {
+      const f = caja.find(x => x.id === d.id);
+      if (!f) { lineas.push(`⚠ ${d.id} ya no está en Caja.`); return; }
+      if (f.idSocio) { lineas.push(`⚠ ${d.id} ya tiene ID de socio (${f.idSocio}): no se ha tocado.`); hechos.push(d.id); return; }
+      const celda = celdaCaja(h, f.fila, 'ID socio');
+      if (!d.esCuota) {
+        celda.setNote(`Revisado el ${dia}: no es una cuota.`);
+        noCuotas.push(d.id); hechos.push(d.id);
+        return;
+      }
+      const ids = (d.ids || []).map(x => String(x).trim().toUpperCase()).filter(x => /^JMV-\d{6}$/.test(x));
+      if (!ids.length || !(f.cantidad > 0)) { lineas.push(`⚠ ${d.id} no es un ingreso con socio: no se ha tocado.`); return; }
+      celda.setValue(ids.join(', ')).setNote(`Confirmado como cuota el ${dia}.`);
+      if (!f.descripcion) celdaCaja(h, f.fila, 'Descripción').setValue('Cuota ' + aj.curso);
+      if (!f.partida && /^I[1-4]\d+$/.test(String(d.partida || ''))) celdaCaja(h, f.fila, 'Partida').setValue(d.partida);
+      cuotas.push(`${d.id} → ${ids.join(', ')}`); hechos.push(d.id);
+    });
+    if (cuotas.length) lineas.unshift(`Apuntadas como cuota: ${cuotas.join('; ')}.`);
+    if (noCuotas.length) lineas.push(`No son cuota: ${noCuotas.join(', ')}. Ponles su partida en «Completar movimientos».`);
+    if (cuotas.length || noCuotas.length) registrar('INFO', 'Ingresos sospechosos revisados tras importar', lineas.join('\n'));
+    if (cuotas.length && config('ID_BD_SOCIOS')) {
+      if (datos.sincronizar) {
+        try {
+          SpreadsheetApp.flush();
+          sincronizarConBdSocios(ss).lineas.forEach(l => lineas.push(l));
+        } catch (e) {
+          lineas.push('⚠ No se ha podido sincronizar con BD Socios: ' + e.message
+            + ' Prueba con Tesorería → Sincronizar cuotas con BD Socios.');
+        }
+      } else lineas.push('Cuando hayas revisado Caja: Tesorería → Sincronizar cuotas con BD Socios.');
+    }
+    return { lineas: lineas, hechos: hechos };
+  });
 }
 
 /** La fila de Caja para un movimiento nuevo. */

@@ -16,8 +16,9 @@
  *                         ese ID (planificarImportacion()) y le pone la
  *                         fecha del banco: ya está pagada.
  *   Pendientes            las transferencias que aún no han salido.
- *   Por completar         gastos del banco sin partida: sobre todo los de
- *                         tarjeta, que solo aparecen al importar.
+ *   Por completar         movimientos del banco sin partida: sobre todo
+ *                         gastos con tarjeta, que solo aparecen al
+ *                         importar, e ingresos que no son cuotas.
  *   Facturas que faltan   todo gasto sin factura (salvo traspasos, cargos
  *                         del banco y lo del ejercicio anterior).
  *   Efectivo              cuotas cobradas en mano (una fila por socio, y
@@ -386,7 +387,10 @@ function contextoDeVentana(filas, partidas, subpartidas, aj, iniciales, hoy, con
 /**
  * En qué listas de la ventana está un asiento:
  *   pendiente  transferencia ordenada que aún no ha salido;
- *   completar  gasto del banco sin partida (tarjeta, domiciliación…);
+ *   completar  ingreso o gasto sin partida, que no es de efectivo ni
+ *              está pendiente (tarjeta, domiciliación, un ingreso que
+ *              no es cuota…). Una cuota (ingreso con ID de socio) no:
+ *              su partida la pone la sincronización, por su tramo;
  *   factura    gasto que debería tener factura y no la tiene.
  */
 function clasificarAsiento(f) {
@@ -394,7 +398,8 @@ function clasificarAsiento(f) {
   const cuenta = f.partida !== CAJA.TRASPASO && f.partida !== CAJA.EJERCICIO_ANTERIOR;
   return {
     pendiente: !!f.pendiente,
-    completar: gasto && !f.esEfectivo && !f.pendiente && !f.partida,
+    completar: f.cantidad !== null && f.cantidad !== 0 && !f.esEfectivo && !f.pendiente && !f.partida
+      && !(f.cantidad > 0 && f.idSocio),
     factura: gasto && cuenta && !f.factura && f.metodo !== 'Cargo bancario'
   };
 }
